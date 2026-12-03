@@ -29,7 +29,7 @@ from geometry_msgs.msg import Point
 class CbfVelocityController:
     def __init__(self, namespace='', autostart=False, max_speed=1.0, recovery=False):
         # 1. ROS 1 Node Initialization
-        rospy.init_node('cbf_velocity_controller', anonymous=True)
+        rospy.init_node('cbf_velocity_controller_node', anonymous=False)
         rospy.loginfo("CbfVelocityController node initialized (ROS 1) with namespace: '{}'".format(namespace))
         
         # --- Namespace Check ---
@@ -48,7 +48,7 @@ class CbfVelocityController:
         self._current_yaw = 0.0
         
         # Desired State Variables (Updated by setpoint_callback)
-        self._desired_position = np.array([0.0, 0.0, 0.0]) # 3D desired position
+        self._desired_position = np.array([0.0, -5.0, 0.0]) # 3D desired position
         self._desired_orientation = np.array([0.0, 0.0, 0.0, 1.0]) # 4D desired orientation (quaternion)
         self._desired_yaw = 0.0 # Desired yaw angle
         
@@ -69,8 +69,11 @@ class CbfVelocityController:
 
         self._recovery_enabled = False
 
-        self._safety_semi_major = 0.9
-        self._safety_semi_minor = 0.45
+        # self._lidar_position = np.array([0.27, 0.0, 0.05]) # SPOT
+        self._lidar_position = np.array([0.25, 0.0, 0.1]) # Unitree Gz
+
+        self._safety_semi_major = 0.8
+        self._safety_semi_minor = 0.8
 
         self.CBF_X_POW4 = self._safety_semi_major**2
         self.CBF_Y_POW4 = self._safety_semi_minor**2
@@ -359,9 +362,12 @@ class CbfVelocityController:
 
         # Convert the list of points to a NumPy array
         points = np.array(points)
-        shifted_points = np.array([points[:, 0] + 0.27, points[:, 1], points[:,2] + 0.05]).T
+        # shifted_points = np.array([points[:, 0] + 0.27, points[:, 1], points[:,2] + 0.05]).T
+        shifted_points = points + self._lidar_position
+        # print(points.shape)
+        # print(shifted_points.shape)
 
-        rect_mask = ((shifted_points[:, 0] > 0.5) | (shifted_points[:, 0] < -0.5)) | ((shifted_points[:, 1] > 0.3) | (shifted_points[:, 1] < -0.3)) 
+        rect_mask = ((shifted_points[:, 0] > 0.35) | (shifted_points[:, 0] < -0.35)) | ((shifted_points[:, 1] > 0.25) | (shifted_points[:, 1] < -0.25)) 
         # print(rect_mask.shape)
 
         shifted_points = shifted_points[rect_mask]
@@ -461,7 +467,7 @@ class CbfVelocityController:
             
             # --- Visualization ---
             # Translate elevated points (in the robot frame) to the World Frame for visualization
-            translated_points = rotated_points_world[elevated_indices] + self._current_position - np.array([0.27, 0.0, 0.05])
+            translated_points = rotated_points_world[elevated_indices] + self._current_position 
 
             fields = [PointField('x', 0, PointField.FLOAT32, 1), 
                       PointField('y', 4, PointField.FLOAT32, 1), 
@@ -470,7 +476,7 @@ class CbfVelocityController:
 
             pcl_msg = PointCloud2()
             pcl_msg.header.stamp = rospy.Time.now()
-            pcl_msg.header.frame_id = "spot/odom" # Publish in a stable world-like frame
+            pcl_msg.header.frame_id = "odom" # Publish in a stable world-like frame
 
             # Color points based on proximity to safety boundary
             magn = h_elevated # Use the CBF value h for coloring
@@ -537,7 +543,7 @@ class CbfVelocityController:
         # Here just visualize the nominal CBF boundary you already use for points:
         A_long = self._safety_semi_major - 0.1     # long radius in x
         A_lat  = self._safety_semi_minor - 0.15      # lateral radius in y
-        n = 4.0
+        n = 2.0
 
         pts = []
         for theta in np.linspace(0, 2*np.pi, 100, endpoint=False):

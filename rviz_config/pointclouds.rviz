@@ -6,9 +6,7 @@ Panels:
       Expanded:
         - /Global Options1
         - /Status1
-        - /Axes1
-        - /RobotModel1
-        - /PointCloud22
+        - /Pose1
       Splitter Ratio: 0.5
     Tree Height: 1079
   - Class: rviz/Selection
@@ -57,28 +55,12 @@ Visualization Manager:
     - Alpha: 1
       Class: rviz/Axes
       Enabled: true
-      Length: 0.23000000417232513
+      Length: 1
       Name: Axes
-      Radius: 0.029999999329447746
-      Reference Frame: shafter4/base_link
+      Radius: 0.10000000149011612
+      Reference Frame: spot/odom
       Show Trail: false
       Value: true
-    - Alpha: 1
-      Class: rviz/RobotModel
-      Collision Enabled: false
-      Enabled: false
-      Links:
-        All Links Enabled: true
-        Expand Joint Details: false
-        Expand Link Details: false
-        Expand Tree: false
-        Link Tree Style: ""
-      Name: RobotModel
-      Robot Description: pelican/robot_description
-      TF Prefix: shafterx4
-      Update Interval: 0
-      Value: false
-      Visual Enabled: true
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
@@ -100,9 +82,9 @@ Visualization Manager:
       Queue Size: 10
       Selectable: true
       Size (Pixels): 3
-      Size (m): 0.009999999776482582
+      Size (m): 0.029999999329447746
       Style: Flat Squares
-      Topic: /shafter4/velodyne_points
+      Topic: /spot/filtered_pointcloud
       Unreliable: false
       Use Fixed Frame: true
       Use rainbow: true
@@ -117,9 +99,9 @@ Visualization Manager:
       Channel Name: intensity
       Class: rviz/PointCloud2
       Color: 255; 255; 255
-      Color Transformer: RGB8
+      Color Transformer: Intensity
       Decay Time: 0
-      Enabled: true
+      Enabled: false
       Invert Rainbow: false
       Max Color: 255; 255; 255
       Min Color: 0; 0; 0
@@ -130,24 +112,41 @@ Visualization Manager:
       Size (Pixels): 3
       Size (m): 0.05000000074505806
       Style: Spheres
-      Topic: /reduced_points
+      Topic: /spot/ouster/points
       Unreliable: false
       Use Fixed Frame: true
       Use rainbow: true
-      Value: true
-    - Class: rviz/Marker
+      Value: false
+    - Alpha: 1
+      Class: rviz/Axes
       Enabled: true
-      Marker Topic: /cbf_safe_set
-      Name: Marker
-      Namespaces:
-        cbf_safe_set: true
-      Queue Size: 100
+      Length: 1
+      Name: Axes
+      Radius: 0.10000000149011612
+      Reference Frame: spot/base_link
+      Show Trail: false
+      Value: true
+    - Alpha: 1
+      Axes Length: 1
+      Axes Radius: 0.10000000149011612
+      Class: rviz/Pose
+      Color: 252; 233; 79
+      Enabled: true
+      Head Length: 0.20000000298023224
+      Head Radius: 0.30000001192092896
+      Name: Pose
+      Queue Size: 10
+      Shaft Length: 0.5
+      Shaft Radius: 0.5
+      Shape: Arrow
+      Topic: /spot/command/pose
+      Unreliable: false
       Value: true
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
     Default Light: true
-    Fixed Frame: shafter4/base_link
+    Fixed Frame: spot/odom
     Frame Rate: 30
   Name: root
   Tools:
@@ -171,7 +170,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz/Orbit
-      Distance: 9.405519485473633
+      Distance: 36.99891662597656
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -179,17 +178,17 @@ Visualization Manager:
         Value: false
       Field of View: 0.7853981852531433
       Focal Point:
-        X: 0.39399343729019165
-        Y: 0.24592003226280212
-        Z: 0.19087381660938263
-      Focal Shape Fixed Size: true
+        X: 86.69763946533203
+        Y: 2.931917905807495
+        Z: -15.013484954833984
+      Focal Shape Fixed Size: false
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.7647964358329773
+      Pitch: 1.5247963666915894
       Target Frame: <Fixed Frame>
-      Yaw: 4.447195053100586
+      Yaw: 3.230395555496216
     Saved: ~
 Window Geometry:
   Displays:
@@ -208,4 +207,4 @@ Window Geometry:
     collapsed: true
   Width: 1244
   X: 72
-  Y: 27
+  Y: 0
