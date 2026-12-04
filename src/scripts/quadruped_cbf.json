@@ -1,0 +1,90 @@
+{
+  "defaults": {
+    "topics": {
+      "setpoint": "command/pose",
+      "stop": "stop",
+      "status": "control_status",
+      "solve_time": "cbf_solve_time"
+    },
+    "rate_hz": 10,
+    "self_filter_half_extents": [0.5, 0.3],
+    "range_limit": 3.5,
+    "height_crop": [-0.15, 0.05],
+    "voxel_size": 0.4,
+    "obstacle_height_reference": "robot_relative",
+    "obstacle_min_height": -0.1,
+    "project_points_to_world_plane": false,
+    "min_speed": 0.03,
+    "goal_position_tolerance": 0.15,
+    "goal_yaw_tolerance": 0.05,
+    "zero_yaw_at_goal": false,
+    "setpoint_position_threshold": 0.15,
+    "setpoint_yaw_threshold": 0.02,
+    "initial_goal": [0.0, 0.0, 0.0],
+    "stall_ticks": 11,
+    "stall_yaw_error": null,
+    "stall_yaw_rate": 0.02,
+    "wait_for_lidar": false,
+    "publish_velocity": true,
+    "report_solve_time": false
+  },
+  "robots": {
+    "spot": {
+      "namespace": "spot",
+      "sensor_offset": [0.28, 0.0, 0.05],
+      "position_gain": [0.5, 0.5],
+      "yaw_gain": 0.8,
+      "yaw_limit": 0.5,
+      "max_speed": 1.0,
+      "nominal_axis_limits": null,
+      "output_limits": [0.4, 0.4],
+      "topics": {
+        "odometry": "odometry/imu",
+        "points": "ouster/points",
+        "velocity": "cmd_vel"
+      },
+      "semi_axes": [0.85, 0.45],
+      "circular_radius": 0.5,
+      "barrier_gain": 2.0
+    },
+    "go1_sim": {
+      "namespace": "",
+      "sensor_offset": [0.25, 0.0, 0.1],
+      "position_gain": [0.5, 0.5],
+      "yaw_gain": 0.8,
+      "yaw_limit": 0.5,
+      "max_speed": 1.0,
+      "nominal_axis_limits": null,
+      "output_limits": [0.4, 0.4],
+      "topics": {
+        "odometry": "/odom",
+        "points": "/velodyne_points",
+        "velocity": "/cmd_vel"
+      },
+      "wait_for_lidar": true,
+      "semi_axes": [0.85, 0.45],
+      "circular_radius": 0.5,
+      "barrier_gain": 2.0
+    }
+  },
+  "shapes": {
+    "circular": {
+      "exponent": 2
+    },
+    "power2": {
+      "exponent": 2
+    },
+    "power4": {
+      "exponent": 4
+    }
+  },
+  "modes": {
+    "per_point": {},
+    "composite": {
+      "composite_scale": 0.9,
+      "composite_sharpness": 8.0,
+      "wait_for_lidar": true,
+      "report_solve_time": true
+    }
+  }
+}

@@ -86,8 +86,12 @@ install(
 )
 
 catkin_install_python(PROGRAMS
-  src/scripts/spot_cbf.py
+  src/scripts/quadruped_cbf.py
   src/scripts/laser_cbf_shafterx4.py
+  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
+
+install(FILES src/scripts/quadruped_cbf.json
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
