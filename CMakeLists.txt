@@ -87,11 +87,20 @@ install(
 
 catkin_install_python(PROGRAMS
   src/scripts/quadruped_cbf.py
+  src/scripts/quadruped_cbf_cvxopt.py
   src/scripts/laser_cbf_shafterx4.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
 install(FILES src/scripts/quadruped_cbf.json
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
+
+install(DIRECTORY rviz_config/
+  DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/rviz_config
+)
+
+install(FILES launch/go1_sim.launch
+  DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
 )
 

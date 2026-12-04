@@ -33,6 +33,8 @@ def load_profile(config, robot, shape, mode):
     if shape == "circular":
         radius = robot_settings["circular_radius"]
         profile["semi_axes"] = [radius, radius]
+    elif shape in robot_settings.get("semi_axes_by_shape", {}):
+        profile["semi_axes"] = robot_settings["semi_axes_by_shape"][shape]
 
     if profile["obstacle_height_reference"] not in (None, "robot_relative", "world"):
         raise ValueError("obstacle_height_reference must be null, robot_relative, or world")
@@ -48,6 +50,9 @@ def load_profile(config, robot, shape, mode):
             raise ValueError(f"{key} must be positive and finite")
     if profile["exponent"] < 2:
         raise ValueError("exponent must be at least 2")
+    profile["output_smoothing_alpha"] = profile.get("output_smoothing_alpha", 1.0)
+    if not 0.0 < profile["output_smoothing_alpha"] <= 1.0:
+        raise ValueError("output_smoothing_alpha must be in (0, 1]")
     voxel_size = profile["voxel_size"]
     if voxel_size is not None and (not math.isfinite(voxel_size) or voxel_size <= 0):
         raise ValueError("voxel_size must be positive and finite or null")
@@ -107,6 +112,7 @@ class QuadrupedCbf:
         self.stopped = False
         self.status = 0
         self.stall_count = 0
+        self.previous_command = np.zeros(3)
 
         topics = profile["topics"]
         namespace = profile["namespace"].strip("/")
@@ -161,6 +167,7 @@ class QuadrupedCbf:
         with self.lock:
             self.stopped = bool(msg.data)
             if self.stopped:
+                self.previous_command = np.zeros(3)
                 self.velocity_pub.publish(Twist())
 
     def on_status(self, _request):
@@ -181,14 +188,14 @@ class QuadrupedCbf:
             problem.solve(solver=cp.OSQP)
         except cp.error.SolverError as error:
             rospy.logwarn_throttle(1.0, f"CBF solver failed: {error}")
-            return np.zeros(2)
+            return None
         finally:
             if self.timing_pub is not None:
                 self.timing_pub.publish(Float64(data=time.perf_counter() - start))
 
         if velocity.value is None or not np.isfinite(velocity.value).all():
             rospy.logwarn_throttle(1.0, f"CBF returned no usable velocity ({problem.status})")
-            return np.zeros(2)
+            return None
         return velocity.value
 
     def step(self):
@@ -197,8 +204,10 @@ class QuadrupedCbf:
             points = self.points
             odometry = self.odometry
             goal = self.goal
+            previous_command = self.previous_command
             if (self.stopped or odometry is None or not self.goal_received
                     or (profile["wait_for_lidar"] and points is None)):
+                self.previous_command = np.zeros(3)
                 self.velocity_pub.publish(Twist())
                 return
 
@@ -221,8 +230,11 @@ class QuadrupedCbf:
             speed = np.linalg.norm(nominal)
             if speed > profile["max_speed"]:
                 nominal *= profile["max_speed"] / speed
+        yaw_rate = np.clip(profile["yaw_gain"] * yaw_error, -profile["yaw_limit"], profile["yaw_limit"])
         if reached:
             nominal = np.zeros(2)
+            if profile["zero_yaw_at_goal"]:
+                yaw_rate = 0.0
 
         if points is None:
             points = np.empty((0, 3))
@@ -237,21 +249,28 @@ class QuadrupedCbf:
             points_xy = (points @ rotation[:2].T) @ world_to_body.T
         velocity = self.filter_velocity(nominal, points_xy)
 
-        yaw_rate = np.clip(profile["yaw_gain"] * yaw_error, -profile["yaw_limit"], profile["yaw_limit"])
-        if reached and profile["zero_yaw_at_goal"]:
-            yaw_rate = 0.0
-        low_speed = np.linalg.norm(velocity) < profile["min_speed"]
+        solve_failed = velocity is None
+        low_speed = solve_failed or np.linalg.norm(velocity) < profile["min_speed"]
         if low_speed:
             velocity = np.zeros(2)
 
         output_limits = np.array(profile["output_limits"])
+        clipped_velocity = np.clip(velocity, -output_limits, output_limits)
+        raw_command = np.array([clipped_velocity[0], clipped_velocity[1], yaw_rate])
+        alpha = profile["output_smoothing_alpha"]
+        smoothed_command = alpha * raw_command + (1.0 - alpha) * previous_command
+        if solve_failed or reached:
+            smoothed_command[:2] = clipped_velocity
+        if reached and profile["zero_yaw_at_goal"]:
+            smoothed_command[2] = 0.0
+
         command = Twist()
-        command.linear.x, command.linear.y = np.clip(velocity, -output_limits, output_limits)
-        command.angular.z = yaw_rate
+        command.linear.x, command.linear.y, command.angular.z = smoothed_command
 
         with self.lock:
-            if self.stopped or goal is not self.goal:
+            if self.stopped or goal is not self.goal or previous_command is not self.previous_command:
                 return
+            self.previous_command = smoothed_command
             yaw_threshold = profile["stall_yaw_error"]
             low_yaw = (abs(yaw_error) < yaw_threshold if yaw_threshold is not None
                        else abs(yaw_rate) < profile["stall_yaw_rate"])
