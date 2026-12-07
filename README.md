@@ -10,6 +10,7 @@ testing and visualizing controller behavior.
 | --- | --- | --- |
 | Unitree Go1 | Point-cloud CBF pose tracking with per-point or composite constraints | [Gazebo and RViz](#go1-simulation) |
 | Boston Dynamics Spot | Point-cloud CBF pose tracking with a robot-specific sensor and command profile | [ROS 1 hardware integration](#spot-hardware-profile) |
+| Clearpath Husky | Nonholonomic point-cloud CBF pose tracking | [Gazebo and ROS 1 hardware integration](#husky-point-cloud-cbf) |
 | Multirotors | Experimental LiDAR avoidance, wall avoidance, and landing controllers | [RotorS and Gazebo scenarios](#multirotor-experiments) |
 
 ## Setup
@@ -96,6 +97,45 @@ mount, odometry frame, footprint, and command topic match your setup.
 ```bash
 roslaunch ss_workshop quadruped_cbf.launch robot:=spot shape:=power4 mode:=per_point
 ```
+
+## Husky point-cloud CBF
+
+The [unicycle controller](src/scripts/unicycle_cbf.py) tracks a pose using a
+nonholonomic unicycle model. CVXOPT filters forward speed and yaw rate
+against one constraint per observed obstacle point. Its body-fixed
+`power4` footprint accounts for clearance as the rover turns.
+
+For the standard Husky Noetic simulation, enable the 3D LiDAR. Leave
+joystick and RViz teleop idle while testing pose tracking.
+
+```bash
+HUSKY_LASER_3D_ENABLED=1 roslaunch husky_gazebo empty_world.launch
+roslaunch ss_workshop unicycle_cbf.launch
+```
+
+Install `python3-cvxopt` through your system package manager or rosdep.
+The launch defaults to `/points` for `PointCloud2`, `/odometry/filtered` for
+odometry, and `/cmd_vel` for output through the Husky velocity mux. Override
+`points`, `odometry`, `velocity`, and `body_frame` for another setup. Send a
+goal in the odometry frame, after confirming the cloud and TF are available.
+
+```bash
+rostopic pub -1 /command/pose geometry_msgs/PoseStamped \
+  '{header: {frame_id: odom}, pose: {position: {x: 1.0}, orientation: {w: 1.0}}}'
+rosservice call /control_status
+```
+
+Status codes are `0` for tracking or pending, `1` for reached, and `2` for
+stalled. Publish a nonempty string on `/stop` to hold and an empty string
+to resume. The node commands zero when it lacks a fresh cloud or odometry,
+TF fails, or the QP cannot produce a feasible command. Visualize the
+inflated footprint on `/unicycle_cbf_footprint`.
+
+Reverse is disabled by default. Before hardware use, tune the private
+`semi_axes`, `self_filter_half_extents`, and `height_crop` parameters for the
+actual footprint and sensor. Use speed and clearance margins appropriate
+for skid and braking, and route the rover's motion commands through the
+filter so other publishers cannot bypass it.
 
 ## Multirotor experiments
 

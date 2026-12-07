@@ -1,0 +1,15 @@
+<launch>
+  <arg name="points" default="points"/>
+  <arg name="odometry" default="odometry/filtered"/>
+  <arg name="velocity" default="cmd_vel"/>
+  <arg name="body_frame" default="base_link"/>
+  <arg name="viz" default="true"/>
+
+  <node pkg="ss_workshop" type="unicycle_cbf.py" name="unicycle_cbf" output="screen">
+    <remap from="points" to="$(arg points)"/>
+    <remap from="odometry" to="$(arg odometry)"/>
+    <remap from="cmd_vel" to="$(arg velocity)"/>
+    <param name="body_frame" value="$(arg body_frame)"/>
+    <param name="viz" value="$(arg viz)"/>
+  </node>
+</launch>
