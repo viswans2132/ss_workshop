@@ -1,0 +1,52 @@
+# Work log
+
+## 2026-12-07
+
+### Completed
+
+- **ROS 1, `ss_workshop`** (`dev_resolve` at `8c043d8`). Added
+  [`unicycle_cbf.py`](src/scripts/unicycle_cbf.py) and its
+  [launch file](launch/unicycle_cbf.launch). Husky is the first documented setup.
+  The pose tracker turns toward the goal, drives forward, and aligns to the final
+  heading. CVXOPT filters forward speed and yaw rate using one constraint per
+  point and a body-fixed `power4` footprint. Timestamped TF compensates for
+  rover motion since the cloud was captured. Reverse is disabled by default.
+- **Documentation** (`67c206f`, `0c290ad`). Reworked the workshop README around
+  the robot controllers and moved the AERO-TRAIN background to the end.
+- **ROS 2, `pcl_cbf`** (`main` at `8350340`). Ported the quadruped controller,
+  switched to CVXOPT via rosdep, and pushed the controller and service interface
+  packages to the private repository. Both packages sit directly under the
+  repository root.
+
+### Verified
+
+- ROS 1 solver checks covered the unicycle barrier derivative, forward and yaw
+  constraints, infeasibility, and a goal to the rover's side. A live ROS 1 smoke
+  test with synthetic TF, odometry, and clouds passed clear-path motion, obstacle
+  braking, and stopping on stale data. Verified launch discovery again after
+  renaming the node to `unicycle_cbf`.
+- ROS 2 standalone solver checks passed for all 12 robot, footprint, and CBF mode
+  combinations. The ROS 2 build and Gazebo run remain open.
+
+### Start here on 2026-12-08
+
+1. **Bring up Husky and its 3D LiDAR in ROS 1 Gazebo.** In two sourced
+   terminals, run the following commands. Keep joystick and RViz teleop idle
+   during pose tracking.
+
+   ```bash
+   HUSKY_LASER_3D_ENABLED=1 roslaunch husky_gazebo empty_world.launch
+   roslaunch ss_workshop unicycle_cbf.launch
+   ```
+
+2. Check that `/points` publishes `PointCloud2`, `/odometry/filtered` publishes
+   odometry in `odom` with child frame `base_link`, and the cloud frame has a TF
+   path to `base_link`. Inspect the footprint in RViz on
+   `/unicycle_cbf_footprint`.
+3. Send a goal to the rover's side in open space. Confirm it turns, drives, and
+   aligns with the final yaw while `/cmd_vel` carries only `linear.x` and
+   `angular.z`. Then add a wall for a straight approach and place an obstacle
+   near a front corner for an in-place turn. Check that the filter limits a
+   turn toward the obstacle and permits a turn away when there is clearance.
+4. Tune the footprint, self-filter, and height crop against the simulated rover
+   and point cloud. Gazebo and hardware behavior are still unverified.
