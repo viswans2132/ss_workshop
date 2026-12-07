@@ -78,8 +78,6 @@ For the CVXOPT node, use `--mode composite` for the composite barrier.
   for `power4`. Its body-centered self-filter has half-extents `[0.40, 0.25]` m.
   The shared voxel size is 0.20 m. Go1 crops body-frame height to
   `[-0.15, 0.15]` m so nearby front-wall returns at LiDAR height survive.
-  The [front](in_the_front.png) and [rear](in_the_back.png) screenshots record
-  the asymmetry before the height crop was widened.
 - RViz shows raw LiDAR in white and the downsampled cloud in reversed Magma.
   Style the downsampled cloud separately on `/cbf/downsampled_points`. Its
   points retain the original scan frame, timestamp, and height. The markers
@@ -87,5 +85,5 @@ For the CVXOPT node, use `--mode composite` for the composite barrier.
 
 ## Troubleshooting
 
-Consider opening an Issue if you have [troubles](https://github.com/AERO-TRAIN/summer_school_perception_day/issues) with the exercises of the repo.\
-Feel free to use the [Discussions](https://github.com/AERO-TRAIN/summer_school_perception_day/discussions) tab to exchange ideas and ask questions.
+Consider opening an Issue if you have [troubles](https://github.com/viswans2132/ss_workshop/issues) with the exercises of the repo.\
+Feel free to use the [Discussions](https://github.com/viswans2132/ss_workshop/discussions) tab to exchange ideas and ask questions.
