@@ -377,7 +377,7 @@ class QuadrupedCbf:
 
         for namespace, vector, color, height in (
             ("cbf_nominal_velocity", nominal, (0.2, 0.6, 1.0), 0.06),
-            ("cbf_command_velocity", command, (1.0, 0.8, 0.0), 0.11),
+            ("cbf_command_velocity", command, (0.85, 0.0, 0.70), 0.11),
         ):
             arrow = marker(namespace, Marker.ARROW, color)
             if vector is None or not np.any(vector):
