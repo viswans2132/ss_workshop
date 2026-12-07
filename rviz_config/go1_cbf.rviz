@@ -423,7 +423,6 @@ Visualization Manager:
       Name: Marker
       Namespaces:
         cbf_command_velocity: true
-        cbf_constraint_points: true
         cbf_nominal_velocity: true
         cbf_safe_set: true
       Queue Size: 100

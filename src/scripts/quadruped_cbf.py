@@ -13,13 +13,21 @@ import cvxpy as cp
 import numpy as np
 import rospy
 import sensor_msgs.point_cloud2 as pc2
-from geometry_msgs.msg import PoseStamped, Twist
+from geometry_msgs.msg import Point, PoseStamped, Twist
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Float64, String
 from tf.transformations import euler_from_quaternion, quaternion_matrix
 
+from visualization_msgs.msg import Marker
+
 from ss_workshop.srv import ControlStatus, ControlStatusResponse
+
+
+DOWNSAMPLED_CLOUD_FIELDS = [
+    PointField(name=name, offset=4 * index, datatype=PointField.FLOAT32, count=1)
+    for index, name in enumerate(("x", "y", "z", "distance"))
+] + [PointField(name="rgb", offset=16, datatype=PointField.UINT32, count=1)]
 
 
 def load_profile(config, robot, shape, mode):
@@ -102,10 +110,11 @@ def barrier_constraints(points_xy, profile):
 
 
 class QuadrupedCbf:
-    def __init__(self, profile, autostart):
+    def __init__(self, profile, autostart, viz=False):
         self.profile = profile
         self.lock = Lock()
         self.odometry = None
+        self.body_frame = ""
         self.goal = (np.array(profile["initial_goal"]), 0.0)
         self.goal_received = autostart
         self.points = None
@@ -124,6 +133,14 @@ class QuadrupedCbf:
             return f"/{namespace}/{name}" if namespace else f"/{name}"
 
         self.velocity_pub = rospy.Publisher(topic("velocity"), Twist, queue_size=1)
+        self.marker_pub = rospy.Publisher("/cbf_safe_set", Marker, queue_size=8) if viz else None
+        self.downsampled_pub = (
+            rospy.Publisher("/cbf/downsampled_points", PointCloud2, queue_size=1) if viz else None
+        )
+        if viz:
+            from matplotlib.cm import magma_r
+
+            self.distance_colormap = magma_r
         self.timing_pub = None
         if profile["report_solve_time"]:
             self.timing_pub = rospy.Publisher(topic("solve_time"), Float64, queue_size=1)
@@ -144,6 +161,7 @@ class QuadrupedCbf:
         position, quaternion = self.pose(msg.pose.pose)
         with self.lock:
             self.odometry = position, quaternion
+            self.body_frame = msg.child_frame_id
 
     def on_setpoint(self, msg):
         position, quaternion = self.pose(msg.pose)
@@ -162,6 +180,16 @@ class QuadrupedCbf:
         points = preprocess_points(xyz, self.profile)
         with self.lock:
             self.points = points
+        if self.downsampled_pub is not None:
+            distance = np.linalg.norm(points, axis=1)
+            colors = self.distance_colormap(distance / self.profile["range_limit"], bytes=True)
+            red, green, blue = colors[:, :3].astype(np.uint32).T
+            rgb = (red << 16) | (green << 8) | blue
+            cloud_points = [
+                (x, y, z, radius, int(color))
+                for (x, y, z), radius, color in zip(points - self.profile["sensor_offset"], distance, rgb)
+            ]
+            self.downsampled_pub.publish(pc2.create_cloud(msg.header, DOWNSAMPLED_CLOUD_FIELDS, cloud_points))
 
     def on_stop(self, msg):
         with self.lock:
@@ -203,12 +231,15 @@ class QuadrupedCbf:
         with self.lock:
             points = self.points
             odometry = self.odometry
+            body_frame = self.body_frame
             goal = self.goal
             previous_command = self.previous_command
             if (self.stopped or odometry is None or not self.goal_received
                     or (profile["wait_for_lidar"] and points is None)):
                 self.previous_command = np.zeros(3)
                 self.velocity_pub.publish(Twist())
+                if self.marker_pub is not None and body_frame:
+                    self.publish_markers(body_frame)
                 return
 
         position, quaternion = odometry
@@ -286,6 +317,48 @@ class QuadrupedCbf:
             if profile["publish_velocity"]:
                 self.velocity_pub.publish(command)
 
+            if self.marker_pub is not None and body_frame:
+                self.publish_markers(
+                    body_frame, nominal, (command.linear.x, command.linear.y),
+                )
+
+    def publish_markers(self, body_frame, nominal=None, command=None):
+        stamp = rospy.Time.now()
+
+        def marker(namespace, kind, color):
+            msg = Marker()
+            msg.header.frame_id = body_frame
+            msg.header.stamp = stamp
+            msg.ns = namespace
+            msg.type = kind
+            msg.pose.orientation.w = 1.0
+            msg.frame_locked = True
+            msg.lifetime = rospy.Duration(3.0 / self.profile["rate_hz"])
+            msg.color.r, msg.color.g, msg.color.b = color
+            msg.color.a = 1.0
+            return msg
+
+        footprint = marker("cbf_safe_set", Marker.LINE_STRIP, (0.0, 1.0, 0.0))
+        footprint.scale.x = 0.02
+        theta = np.linspace(0.0, 2.0 * np.pi, 101)
+        unit_circle = np.column_stack((np.cos(theta), np.sin(theta)))
+        outline = np.sign(unit_circle) * np.abs(unit_circle) ** (2.0 / self.profile["exponent"])
+        outline *= self.profile["semi_axes"]
+        footprint.points = [Point(float(x), float(y), 0.0) for x, y in outline]
+        self.marker_pub.publish(footprint)
+
+        for namespace, vector, color, height in (
+            ("cbf_nominal_velocity", nominal, (0.2, 0.6, 1.0), 0.06),
+            ("cbf_command_velocity", command, (1.0, 0.8, 0.0), 0.11),
+        ):
+            arrow = marker(namespace, Marker.ARROW, color)
+            if vector is None or not np.any(vector):
+                arrow.action = Marker.DELETE
+            else:
+                arrow.scale.x, arrow.scale.y, arrow.scale.z = 0.02, 0.04, 0.07
+                arrow.points = [Point(0.0, 0.0, height), Point(float(vector[0]), float(vector[1]), height)]
+            self.marker_pub.publish(arrow)
+
     def run(self):
         rate = rospy.Rate(self.profile["rate_hz"])
         while not rospy.is_shutdown():
@@ -302,6 +375,7 @@ def main():
     parser.add_argument("--namespace", help="Override the robot namespace")
     parser.add_argument("--autostart", action="store_true", help="Use the configured initial goal")
     parser.add_argument("--max-speed", "--max_speed", type=float, help="Override the norm-based speed limit")
+    parser.add_argument("--viz", action="store_true", help="Publish RViz markers and downsampled LiDAR points")
     args = parser.parse_args(rospy.myargv(argv=sys.argv)[1:])
 
     try:
@@ -323,7 +397,7 @@ def main():
     rospy.init_node("quadruped_cbf")
     rospy.loginfo("Quadruped CBF robot=%s shape=%s mode=%s", args.robot, args.shape, args.mode)
     try:
-        QuadrupedCbf(profile, args.autostart).run()
+        QuadrupedCbf(profile, args.autostart, args.viz).run()
     except rospy.ROSInterruptException:
         pass
 

@@ -117,7 +117,6 @@ class QuadrupedCbf:
         self.goal = (np.array(profile["initial_goal"]), 0.0)
         self.goal_received = autostart
         self.points = None
-        self.points_header = None
         self.stopped = False
         self.status = 0
         self.stall_count = 0
@@ -180,7 +179,6 @@ class QuadrupedCbf:
         points = preprocess_points(xyz, self.profile)
         with self.lock:
             self.points = points
-            self.points_header = msg.header
         if self.downsampled_pub is not None:
             distance = np.linalg.norm(points, axis=1)
             colors = self.distance_colormap(distance / self.profile["range_limit"], bytes=True)
@@ -261,7 +259,6 @@ class QuadrupedCbf:
         profile = self.profile
         with self.lock:
             points = self.points
-            points_header = self.points_header
             odometry = self.odometry
             body_frame = self.body_frame
             goal = self.goal
@@ -350,10 +347,10 @@ class QuadrupedCbf:
                 self.velocity_pub.publish(command)
             if self.marker_pub is not None and body_frame:
                 self.publish_markers(
-                    body_frame, nominal, (command.linear.x, command.linear.y), points, points_header,
+                    body_frame, nominal, (command.linear.x, command.linear.y),
                 )
 
-    def publish_markers(self, body_frame, nominal=None, command=None, points=(), points_header=None):
+    def publish_markers(self, body_frame, nominal=None, command=None):
         stamp = rospy.Time.now()
 
         def marker(namespace, kind, color):
@@ -377,18 +374,6 @@ class QuadrupedCbf:
         outline *= self.profile["semi_axes"]
         footprint.points = [Point(float(x), float(y), 0.0) for x, y in outline]
         self.marker_pub.publish(footprint)
-
-        obstacles = marker("cbf_constraint_points", Marker.POINTS, (1.0, 0.3, 0.2))
-        obstacles.scale.x = obstacles.scale.y = 0.04
-        if points_header is not None and len(points):
-            # Use the scan's frame and timestamp so RViz does not move old returns with the robot.
-            obstacles.header = points_header
-            obstacles.frame_locked = False
-            lidar_points = points - self.profile["sensor_offset"]
-            obstacles.points = [Point(float(x), float(y), float(z)) for x, y, z in lidar_points]
-        else:
-            obstacles.action = Marker.DELETE
-        self.marker_pub.publish(obstacles)
 
         for namespace, vector, color, height in (
             ("cbf_nominal_velocity", nominal, (0.2, 0.6, 1.0), 0.06),

@@ -1,0 +1,10 @@
+<launch>
+  <arg name="robot" default="go1_sim"/>
+  <arg name="shape" default="power2"/>
+  <arg name="mode" default="composite"/>
+  <arg name="viz" default="true"/>
+  <arg name="viz_args" value="$(eval '--viz' if arg('viz') else '')"/>
+
+  <node pkg="ss_workshop" type="quadruped_cbf.py" name="quadruped_cbf"
+        output="screen" args="--robot $(arg robot) --shape $(arg shape) --mode $(arg mode) $(arg viz_args)"/>
+</launch>

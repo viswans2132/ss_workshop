@@ -100,7 +100,7 @@ install(DIRECTORY rviz_config/
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/rviz_config
 )
 
-install(FILES launch/go1_sim.launch
+install(FILES launch/go1_sim.launch launch/quadruped_cbf.launch
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
 )
 

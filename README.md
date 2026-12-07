@@ -35,20 +35,34 @@ frame. The launch uses the Go1 model and world provided by the installed
 `ros_unitree` checkout.
 
 ```bash
-sudo apt install python3-cvxopt python3-matplotlib
 roslaunch ss_workshop go1_sim.launch
 ```
 
 In another terminal, run `rosrun unitree_guide junior_ctrl` and press **2**, then
-**5**, to enter MoveBase mode. From this package's `src/scripts` directory, run:
+**5**, to enter MoveBase mode. Start the CVXPY/OSQP controller in a third
+terminal. It needs CVXPY and OSQP available to the ROS Python interpreter.
+Install `python3-matplotlib` for the RViz markers and colored point cloud
+published by default. Use `viz:=false` to disable both publishers.
+
+```bash
+roslaunch ss_workshop quadruped_cbf.launch
+```
+
+The controller defaults to `robot:=go1_sim`, `shape:=power2`, and
+`mode:=composite`. Use `mode:=per_point` for per-point constraints or
+`shape:=power4` or `shape:=circular` to change the footprint. The simulation
+launch accepts `rviz:=false` to disable the viewer. Send reference poses as
+`geometry_msgs/PoseStamped` on `/command/pose` in the `odom` frame.
+
+For the CVXOPT workflow with RViz visualization markers, start the simulation
+and put Go1 into MoveBase mode as above. Install `python3-cvxopt` and
+`python3-matplotlib`, then run this from the package's `src/scripts` directory:
 
 ```bash
 python3 quadruped_cbf_cvxopt.py --robot go1_sim --shape power2 --mode per_point --viz
 ```
 
-Use `--mode composite` for the composite barrier. Send reference poses as
-`geometry_msgs/PoseStamped` on `/command/pose` in the `odom` frame.
-`rviz:=false` disables the viewer when launching the simulation.
+For the CVXOPT node, use `--mode composite` for the composite barrier.
 
 - The CVXOPT node uses the distro Python package and shares the robot, shape,
   and barrier configuration with the CVXPY/OSQP node. CVXOPT receives
@@ -66,12 +80,10 @@ Use `--mode composite` for the composite barrier. Send reference poses as
   `[-0.15, 0.15]` m so nearby front-wall returns at LiDAR height survive.
   The [front](in_the_front.png) and [rear](in_the_back.png) screenshots record
   the asymmetry before the height crop was widened.
-- RViz shows raw LiDAR in white and the downsampled cloud in reversed Magma,
-  with brighter colors for points closer to the body origin. The downsampled
-  cloud and red constraint points retain the original scan frame, timestamp,
-  and height to stay aligned during rotation. The green outline shows the
-  configured footprint, and the blue and yellow arrows show the nominal and
-  final planar commands.
+- RViz shows raw LiDAR in white and the downsampled cloud in reversed Magma.
+  Style the downsampled cloud separately on `/cbf/downsampled_points`. Its
+  points retain the original scan frame, timestamp, and height. The markers
+  on `/cbf_safe_set` show the footprint and velocity arrows.
 
 ## Troubleshooting
 
