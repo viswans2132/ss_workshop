@@ -1,31 +1,34 @@
-# AEROTRAIN SUMMER SCHOOL - HRI day
+# CBF controllers for ground and aerial robots
 
-## Preparing the environment
-**Before the start of the workshop, the student should have proper setup the laptop with the following:**
-1. Docker
-    - Install Docker on Ubuntu: [Docker installation guide for Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-    - In case the laptop has an Nvidia GPU, it's nice to have as well installed Nvidia Docker: [Nvidia container toolkit installation guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-    - Check docker is properly setup on laptop: open a terminal and run`docker run hello-world`
-2. Foxglove
-    - [Download Foxglove](https://foxglove.dev/download)
-3. Terminator
-    - `sudo apt-get install terminator`
+`ss_workshop` is a ROS 1 package with control barrier function (CBF) controllers
+for robot simulation and hardware experiments. The repository includes
+point-cloud-based pose tracking for quadrupeds, wall avoidance and landing
+controllers for multirotors, and Gazebo worlds and RViz configurations for
+testing and visualizing controller behavior.
 
-## Download support files 
-For convenience, a script file is provided that handles downloading the necessary data and Docker images, placing them in the correct location on your laptop. The script uses [gdown](https://github.com/wkentaro/gdown) for automatic file download.
-```
-./download.sh
-```
+| Platform | Controller or workflow | Environment |
+| --- | --- | --- |
+| Unitree Go1 | Point-cloud CBF pose tracking with per-point or composite constraints | [Gazebo and RViz](#go1-simulation) |
+| Boston Dynamics Spot | Point-cloud CBF pose tracking with a robot-specific sensor and command profile | [ROS 1 hardware integration](#spot-hardware-profile) |
+| Multirotors | Experimental LiDAR avoidance, wall avoidance, and landing controllers | [RotorS and Gazebo scenarios](#multirotor-experiments) |
 
-## Plan for the day
+## Setup
 
-- Introduction to summer school 
-- Camera theory
-- Target detection
-- [ROS Tutorial](ros_tutorial/README.md)
+Place this package in the `src` directory of a ROS 1 catkin workspace, build
+the workspace, and source its setup script before running the examples.
+The package dependencies are listed in [package.xml](package.xml). Install
+the simulator or robot driver for the workflow you plan to use. The Go1
+simulation uses `ros_unitree`, and the multirotor simulations use RotorS.
 
+## Quadruped controllers
 
-## Go1 simulation and quadruped CBF
+The [quadruped profiles](src/scripts/quadruped_cbf.json) define each robot's
+topics, LiDAR offset, footprint, and velocity limits. The CVXPY/OSQP and CVXOPT
+controllers share these profiles. Both support circular, elliptical
+(`power2`), and superelliptical (`power4`) footprints, with per-point and
+composite barrier modes.
+
+### Go1 simulation
 
 The ROS 1 launch file starts Gazebo through `unitree_gazebo` and opens the
 [Go1 RViz configuration](rviz_config/go1_cbf.rviz) from this package.
@@ -83,7 +86,34 @@ For the CVXOPT node, use `--mode composite` for the composite barrier.
   points retain the original scan frame, timestamp, and height. The markers
   on `/cbf_safe_set` show the footprint and velocity arrows.
 
-## Troubleshooting
+### Spot hardware profile
 
-Consider opening an Issue if you have [troubles](https://github.com/viswans2132/ss_workshop/issues) with the exercises of the repo.\
-Feel free to use the [Discussions](https://github.com/viswans2132/ss_workshop/discussions) tab to exchange ideas and ask questions.
+The `spot` profile subscribes to `/spot/odometry/imu`,
+`/spot/ouster/points`, and `/spot/command/pose`, and publishes velocity commands
+to `/spot/cmd_vel`. Use the robot's ROS 1 driver and verify that the sensor
+mount, odometry frame, footprint, and command topic match your setup.
+
+```bash
+roslaunch ss_workshop quadruped_cbf.launch robot:=spot shape:=power4 mode:=per_point
+```
+
+## Multirotor experiments
+
+The [launch directory](launch/) contains RotorS and Gazebo scenarios, including
+[wall](launch/mav_with_wall.launch), [box](launch/mav_with_box.launch), and
+[multi-vehicle avoidance](launch/uav_avoidance.launch) setups. The
+[controller scripts](src/scripts/) include LiDAR-based CBF experiments and
+dedicated scripts for [wall avoidance](src/scripts/wall_cbf.py) and
+[landing](src/scripts/landing_cbf.py).
+
+## Support
+
+Report bugs and setup problems in [GitHub Issues](https://github.com/viswans2132/ss_workshop/issues).
+Use [GitHub Discussions](https://github.com/viswans2132/ss_workshop/discussions)
+for questions and ideas.
+
+## AERO-TRAIN summer school
+
+This repository originated in work for the AERO-TRAIN summer school HRI day.
+The workshop covered camera theory, target detection, and an introductory
+ROS tutorial.
