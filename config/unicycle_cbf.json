@@ -26,8 +26,8 @@
     "max_reverse_speed": 0.0,
     "max_yaw_rate": 0.5,
     "viz": true,
-    "voxel_size": 0.05,
-    "keep_full_range": 0.60
+    "voxel_size": 0.14,
+    "keep_full_range": 2.00
   },
   "burger": {
     "obstacle_type": "scan",

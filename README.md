@@ -183,15 +183,16 @@ tolerance, a 0.23 m/s nominal virtual speed limit, and a 0.15 m/s filtered
 virtual component limit. That last limit can reduce the effective forward
 speed below the configured command limit.
 
-The Burger footprint has a 0.23 m longitudinal and 0.20 m lateral semi-axis.
+The Burger footprint has a 0.25 m longitudinal and 0.20 m lateral semi-axis.
 RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
 `/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.
 Use **2D Nav Goal** to publish a target to `/command/pose`.
 The controller keeps every filtered return within `keep_full_range`.
 Beyond that distance it keeps the return with the lowest footprint barrier
 value in each planar cell. The first band's cell width is `voxel_size`
-and doubles each time the range doubles. The Burger defaults to full detail
-within 0.60 m and cell widths of 4, 8, and 16 cm in the next three bands.
+and doubles each time the range doubles. The full-detail radius is about
+2.4 times the longitudinal footprint semi-axis. Burger uses 0.60 m with a
+4 cm base cell width. Husky uses 2.00 m with a 14 cm base cell width.
 Both barrier modes use this reduced set, and RViz shows the same points.
 Point colors use reversed Magma based on distance from the robot. The blue
 nominal and magenta filtered arrows show one second of projected translation
