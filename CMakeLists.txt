@@ -102,6 +102,7 @@ install(DIRECTORY rviz_config/
 )
 
 install(FILES launch/go1_sim.launch launch/quadruped_cbf.launch launch/unicycle_cbf.launch
+              launch/turtlebot3_sim.launch
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
 )
 

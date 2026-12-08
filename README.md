@@ -136,8 +136,14 @@ inflated footprint on `/unicycle_cbf_footprint`.
 
 ### TurtleBot3 Burger simulation
 
-With the Burger simulation running and its teleop idle, select the
-`sensor_msgs/LaserScan` input and use the simulation's odometry:
+Start the Burger simulation from this package:
+
+```bash
+roslaunch ss_workshop turtlebot3_sim.launch
+```
+
+In another terminal, with teleop idle, select the `sensor_msgs/LaserScan`
+input and use the simulation's odometry:
 
 ```bash
 roslaunch ss_workshop unicycle_cbf.launch obstacle_type:=scan obstacle_topic:=/scan odometry:=/odom body_frame:=base_footprint

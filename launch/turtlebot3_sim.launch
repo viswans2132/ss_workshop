@@ -1,0 +1,39 @@
+<launch>
+  <arg name="model" default="$(optenv TURTLEBOT3_MODEL burger)"/>
+  <arg name="first_tb3" default="turtlebot3"/>
+  <arg name="world_name" default="$(find turtlebot3_gazebo)/worlds/empty.world"/>
+  <arg name="gui" default="true"/>
+  <arg name="paused" default="false"/>
+  <arg name="x" default="0.0"/>
+  <arg name="y" default="0.0"/>
+  <arg name="z" default="0.0"/>
+  <arg name="yaw" default="0.0"/>
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(arg world_name)"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="paused" value="$(arg paused)"/>
+    <arg name="use_sim_time" value="true"/>
+  </include>
+
+  <param name="robot_description"
+         command="$(find xacro)/xacro '$(find turtlebot3_description)/urdf/turtlebot3_$(arg model).urdf.xacro'"/>
+  <node pkg="gazebo_ros" type="spawn_model" name="spawn_turtlebot3" output="screen"
+        args="-urdf -param robot_description -model $(arg first_tb3) -x $(arg x) -y $(arg y) -z $(arg z) -Y $(arg yaw)"/>
+  <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" output="screen">
+    <param name="publish_frequency" type="double" value="50.0"/>
+    <param name="tf_prefix" value="$(arg first_tb3)"/>
+  </node>
+
+  <!-- The Gazebo drive plugin publishes odometry in world coordinates. -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="world_to_odom"
+        args="0 0 0 0 0 0 world odom"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="world_to_map"
+        args="0 0 0 0 0 0 world map"/>
+  <node pkg="tf2_ros" type="static_transform_publisher" name="footprint_to_robot_description"
+        args="0 0 0 0 0 0 base_footprint $(arg first_tb3)/base_footprint"/>
+  <!-- Gazebo uses an unprefixed scan frame. Keep the Burger simulation
+       offset and use the URDF offset for Waffle and Waffle Pi. -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="footprint_to_scan"
+        args="$(eval ('-0.032 0 0.23' if arg('model') == 'burger' else '-0.064 0 0.132') + ' 0 0 0 base_footprint base_scan')"/>
+</launch>
