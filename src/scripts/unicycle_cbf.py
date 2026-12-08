@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 
 import numpy as np
+import rospkg
 import rospy
 import sensor_msgs.point_cloud2 as pc2
 import tf
@@ -88,7 +89,10 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper):
 class UnicycleCbf:
     def __init__(self):
         profile_name = rospy.get_param("~profile", "")
-        profiles = json.loads(Path(__file__).with_suffix(".json").read_text())
+        config = rospy.get_param("~config", "")
+        if not config:
+            config = Path(rospkg.RosPack().get_path("ss_workshop")) / "config" / "unicycle_cbf.json"
+        profiles = json.loads(Path(config).read_text())
         if profile_name and profile_name not in profiles:
             raise ValueError(f"Unknown profile {profile_name!r}. Choose from {', '.join(profiles)}")
         self.profile = profiles[profile_name or "husky"]

@@ -93,8 +93,8 @@ catkin_install_python(PROGRAMS
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(FILES src/scripts/quadruped_cbf.json src/scripts/unicycle_cbf.json
-  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+install(FILES config/quadruped_cbf.json config/unicycle_cbf.json
+  DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/config
 )
 
 install(DIRECTORY rviz_config/

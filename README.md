@@ -23,7 +23,7 @@ simulation uses `ros_unitree`, and the multirotor simulations use RotorS.
 
 ## Quadruped controllers
 
-The [quadruped profiles](src/scripts/quadruped_cbf.json) define each robot's
+The [quadruped profiles](config/quadruped_cbf.json) define each robot's
 topics, LiDAR offset, footprint, and velocity limits. The CVXPY/OSQP and CVXOPT
 controllers share these profiles. Both support circular, elliptical
 (`power2`), and superelliptical (`power4`) footprints, with per-point and
@@ -154,7 +154,7 @@ Check that TF connects that frame to the scan's `header.frame_id`, typically
 `base_scan`. If it is missing, run the robot state publisher with the Burger
 URDF from the simulation. Check the transform with
 `rosrun tf tf_echo base_footprint base_scan`.
-The [JSON profiles](src/scripts/unicycle_cbf.json) supply the initial topics,
+The [JSON profiles](config/unicycle_cbf.json) supply the initial topics,
 body frame, footprint, and self-filter settings. The default profile is
 `husky`. Launch arguments such as `obstacle_type`, `obstacle_topic`,
 `odometry`, `body_frame`, and `semi_axes` override profile values.

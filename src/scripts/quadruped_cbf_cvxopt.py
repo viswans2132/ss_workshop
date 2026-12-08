@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Lock
 
 import numpy as np
+import rospkg
 import rospy
 import sensor_msgs.point_cloud2 as pc2
 from cvxopt import matrix, solvers
@@ -396,7 +397,7 @@ class QuadrupedCbf:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).with_name("quadruped_cbf.json"))
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--robot", default="spot", help="Robot profile from the config (default: spot)")
     parser.add_argument("--shape", choices=("circular", "power2", "power4"), default="power4")
     parser.add_argument("--mode", choices=("per_point", "composite"), default="per_point")
@@ -407,6 +408,8 @@ def main():
     args = parser.parse_args(rospy.myargv(argv=sys.argv)[1:])
 
     try:
+        if args.config is None:
+            args.config = Path(rospkg.RosPack().get_path("ss_workshop")) / "config" / "quadruped_cbf.json"
         config = json.loads(args.config.read_text())
         if args.robot not in config["robots"]:
             parser.error(f"unknown robot {args.robot!r}; choose from {', '.join(config['robots'])}")
@@ -419,7 +422,7 @@ def main():
             if profile["nominal_axis_limits"] is not None:
                 parser.error("--max-speed requires a profile with norm-based limiting")
             profile["max_speed"] = args.max_speed
-    except (OSError, KeyError, TypeError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError, rospkg.ResourceNotFound) as error:
         parser.error(f"{args.config}: {error}")
 
     rospy.init_node("quadruped_cbf_cvxopt")

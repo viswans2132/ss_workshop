@@ -35,6 +35,7 @@
   <run_depend>sensor_msgs</run_depend>
   <run_depend>visualization_msgs</run_depend>
   <run_depend>python3-cvxopt</run_depend>
+  <run_depend>python3-rospkg</run_depend>
   <run_depend>tf</run_depend>
   <run_depend>tf2_ros</run_depend>
   <run_depend>gazebo_ros</run_depend>
