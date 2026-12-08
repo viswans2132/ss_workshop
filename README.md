@@ -217,6 +217,8 @@ for large heading errors and limits yaw rate while translating according to
 bypasses the CBF for that maneuver. Speed limits and
 fresh-input checks still apply. Normal CBF-filtered goal tracking resumes
 after 0.30 m of displacement or a 5-second timeout.
+Set `deadlock_recovery_enabled:=false` at launch to disable the maneuver
+for either controller, or change `deadlock_recovery_enabled` in the profile.
 
 Reverse is disabled by default. Set `max_reverse_speed:=0.10` to allow the
 tracker to back toward goals behind the robot and align to the final yaw

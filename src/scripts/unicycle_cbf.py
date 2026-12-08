@@ -247,6 +247,7 @@ class UnicycleCbf:
         self.yaw_gain = self.positive_param("yaw_gain", 1.0)
         self.position_tolerance = self.positive_param("position_tolerance", 0.15)
         self.yaw_tolerance = self.positive_param("yaw_tolerance", 0.08)
+        self.deadlock_recovery_enabled = self.param("deadlock_recovery_enabled", True)
         self.deadlock_min_goal_distance = self.positive_param("deadlock_min_goal_distance", 0.30)
         self.deadlock_recovery_distance = self.positive_param("deadlock_recovery_distance", 0.30)
         self.deadlock_recovery_speed = self.positive_param("deadlock_recovery_speed", 0.10)
@@ -463,7 +464,8 @@ class UnicycleCbf:
                     self.stall_count += 1
                     if self.stall_count >= self.rate:
                         self.status = 2
-                        if (recovery is None and np.any(np.abs(nominal) >= 0.01)
+                        if (self.deadlock_recovery_enabled and recovery is None
+                                and np.any(np.abs(nominal) >= 0.01)
                                 and np.linalg.norm(goal[1][:2] - pose[:2]) > self.deadlock_min_goal_distance
                                 and len(observed_points)):
                             heading = recovery_heading(pose, goal[1], observed_points,

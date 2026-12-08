@@ -14,6 +14,7 @@
   <arg name="semi_axes" default=""/>
   <arg name="self_filter_half_extents" default=""/>
   <arg name="max_reverse_speed" default=""/>
+  <arg name="deadlock_recovery_enabled" default=""/>
   <arg name="viz" default=""/>
   <arg name="rviz" default="$(eval True if arg('viz') == '' else arg('viz'))"/>
 
@@ -32,6 +33,7 @@
     <rosparam if="$(eval arg('semi_axes') != '')" param="semi_axes" subst_value="true">$(arg semi_axes)</rosparam>
     <rosparam if="$(eval arg('self_filter_half_extents') != '')" param="self_filter_half_extents" subst_value="true">$(arg self_filter_half_extents)</rosparam>
     <param if="$(eval arg('max_reverse_speed') != '')" name="max_reverse_speed" value="$(arg max_reverse_speed)" type="double"/>
+    <param if="$(eval arg('deadlock_recovery_enabled') != '')" name="deadlock_recovery_enabled" value="$(arg deadlock_recovery_enabled)" type="bool"/>
     <param if="$(eval arg('viz') != '')" name="viz" value="$(arg viz)" type="bool"/>
   </node>
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="unicycle_cbf_rviz" output="screen"
