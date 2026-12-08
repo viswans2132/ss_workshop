@@ -75,7 +75,7 @@
     "max_reverse_speed": 0.0,
     "max_yaw_rate": 0.8,
     "viz": true,
-    "voxel_size": 0.2,
+    "voxel_size": 0.05,
     "voxel_band_range": 0.60
   }
 }

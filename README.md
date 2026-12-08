@@ -220,6 +220,42 @@ after 0.30 m of displacement or a 5-second timeout.
 Set `deadlock_recovery_enabled:=false` at launch to disable the maneuver
 for either controller, or change `deadlock_recovery_enabled` in the profile.
 
+The experimental `local_minima` variant selects a temporary point in free
+space observed by the laser scan:
+
+```bash
+roslaunch ss_workshop unicycle_cbf.launch profile:=burger controller:=local_minima
+```
+
+It checks consecutive finite returns across the entire scan for
+discontinuities wide enough for the footprint. Infinite ranges do not create
+gap edges. It chooses the nearest discontinuity that leads
+to a clear target disk and uses alignment with the nominal travel heading
+to break ties. A candidate also needs a footprint-width corridor throughout
+the approach, so a clear target beyond a narrow slit is rejected. If a
+direct approach is blocked, it can first move to a staging point in free
+space before turning toward the gap. If the second leg is occluded, it can
+make one clearance-increasing staging move and check again from the new
+scan. While tracking the temporary
+target, it estimates the wall normal
+by sweeping from the wall-facing perpendicular to the
+intermediate-goal bearing. It fits only the consecutive scan results before
+the first gap at least twice the full lateral footprint width, or the end
+of the sweep. `wall_follow_point_gap` can raise that threshold.
+The normal sets the clearance, and the wall tangent advances the intermediate
+goal along the chosen side.
+The controller temporarily bypasses the CBF during recovery. Speed limits,
+fresh-input checks, and the geometric path check still apply. The original
+goal and CBF filtering resume when the scan shows a clear corridor to the goal.
+Gap recovery requires `LaserScan` because the range readings distinguish
+observed free space from unobserved directions.
+While recovery is active, the controller publishes the intermediate point as
+a `PoseStamped` on `/unicycle_cbf/intermediate_goal`. The bundled RViz view
+shows it as a cyan marker alongside the original goal. **Wall normal**
+shows the fitted normal as an orange arrow.
+**Gap candidate** shows the clearance disk in purple, including when the
+approach check rejects it.
+
 Reverse is disabled by default. Set `max_reverse_speed:=0.10` to allow the
 tracker to back toward goals behind the robot and align to the final yaw
 after reaching the target position. The QP applies the barrier constraints.

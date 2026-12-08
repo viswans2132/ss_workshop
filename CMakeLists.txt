@@ -88,6 +88,7 @@ install(
 catkin_install_python(PROGRAMS
   src/scripts/quadruped_cbf.py
   src/scripts/unicycle_cbf.py
+  src/scripts/unicycle_cbf_local_minima.py
   src/scripts/unicycle_cbf_nid.py
   src/scripts/quadruped_cbf_cvxopt.py
   src/scripts/laser_cbf_shafterx4.py

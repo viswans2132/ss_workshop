@@ -15,10 +15,11 @@
   <arg name="self_filter_half_extents" default=""/>
   <arg name="max_reverse_speed" default=""/>
   <arg name="deadlock_recovery_enabled" default=""/>
+  <arg name="wall_follow_point_gap" default=""/>
   <arg name="viz" default=""/>
   <arg name="rviz" default="$(eval True if arg('viz') == '' else arg('viz'))"/>
 
-  <node pkg="ss_workshop" type="$(eval {'direct': 'unicycle_cbf.py', 'nid': 'unicycle_cbf_nid.py'}[arg('controller')])" name="unicycle_cbf" output="screen">
+  <node pkg="ss_workshop" type="$(eval {'direct': 'unicycle_cbf.py', 'nid': 'unicycle_cbf_nid.py', 'local_minima': 'unicycle_cbf_local_minima.py'}[arg('controller')])" name="unicycle_cbf" output="screen">
     <param name="config" value="$(arg config)" type="str"/>
     <param name="profile" value="$(arg profile)" type="str"/>
     <param if="$(eval arg('nid_lookahead') != '')" name="nid_lookahead" value="$(arg nid_lookahead)" type="double"/>
@@ -34,6 +35,7 @@
     <rosparam if="$(eval arg('self_filter_half_extents') != '')" param="self_filter_half_extents" subst_value="true">$(arg self_filter_half_extents)</rosparam>
     <param if="$(eval arg('max_reverse_speed') != '')" name="max_reverse_speed" value="$(arg max_reverse_speed)" type="double"/>
     <param if="$(eval arg('deadlock_recovery_enabled') != '')" name="deadlock_recovery_enabled" value="$(arg deadlock_recovery_enabled)" type="bool"/>
+    <param if="$(eval arg('wall_follow_point_gap') != '')" name="wall_follow_point_gap" value="$(arg wall_follow_point_gap)" type="double"/>
     <param if="$(eval arg('viz') != '')" name="viz" value="$(arg viz)" type="bool"/>
   </node>
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="unicycle_cbf_rviz" output="screen"
