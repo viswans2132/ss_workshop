@@ -100,6 +100,22 @@ def limit_command(command, lower, upper):
     return limited
 
 
+def downsample_obstacles(points, semi_axes, exponent, voxel_size, full_range):
+    """Keep all nearby returns and the lowest-barrier return in each farther cell."""
+    nearby = np.linalg.norm(points, axis=1) <= full_range
+    far = points[~nearby]
+    if not len(far):
+        return points
+
+    bands = np.floor(np.log2(np.linalg.norm(far, axis=1) / full_range))
+    widths = voxel_size * np.exp2(bands)
+    cells = np.column_stack((bands, np.floor(far / widths[:, None])))
+    barrier = np.sum((far / semi_axes) ** exponent, axis=1) - 1
+    order = np.argsort(barrier, kind="stable")
+    _, first = np.unique(cells[order], axis=0, return_index=True)
+    return np.concatenate((points[nearby], far[order[first]]))
+
+
 def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
                    mode="per_point", sharpness=8.0, yaw_scale=1.0):
     rows, bounds = barrier_constraints(points, semi_axes, gain, exponent, mode, sharpness)
@@ -174,6 +190,8 @@ class UnicycleCbf:
             raise ValueError("height_crop needs two increasing finite values")
 
         self.range = self.positive_param("range_limit", 4.0)
+        self.voxel_size = self.positive_param("voxel_size", self.param("viz_voxel_size", 0.05))
+        self.keep_full_range = self.positive_param("keep_full_range", self.param("viz_keep_full_range", 0.60))
         self.gain = self.positive_param("barrier_gain", 2.0)
         self.rate = self.positive_param("rate_hz", 10.0)
         self.timeout = self.positive_param("input_timeout", 0.5)
@@ -203,7 +221,6 @@ class UnicycleCbf:
             self.downsampled_pub = rospy.Publisher(
                 "unicycle_cbf/downsampled_points", PointCloud2, queue_size=1,
             )
-            self.viz_voxel_size = self.positive_param("viz_voxel_size", 0.05)
         self.subscribers = [
             rospy.Subscriber(odometry_topic, Odometry, self.on_odometry, queue_size=1),
             rospy.Subscriber(obstacle_topic, obstacle_class, self.on_obstacles, queue_size=1),
@@ -339,6 +356,9 @@ class UnicycleCbf:
             try:
                 # Use the latest odometry stamp so the target transform already exists.
                 points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
+                points = downsample_obstacles(
+                    points, self.axes, self.exponent, self.voxel_size, self.keep_full_range,
+                )
             except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
                 rospy.logwarn_throttle(2.0, f"Unicycle CBF input unavailable: {error}")
             if points is not None and self.downsampled_pub is not None:
@@ -391,10 +411,7 @@ class UnicycleCbf:
             marker.color.r, marker.color.g, marker.color.a = 1.0, 0.86, 1.0
         self.marker_pub.publish(marker)
 
-    def publish_downsampled_points(self, points, stamp):
-        cells = np.floor(points / self.viz_voxel_size)
-        _, indices = np.unique(cells, axis=0, return_index=True)
-        xy = points[indices]
+    def publish_downsampled_points(self, xy, stamp):
         distance = np.linalg.norm(xy, axis=1)
         colors = self.distance_colormap(distance / self.range, bytes=True)
         red, green, blue = colors[:, :3].astype(np.uint32).T

@@ -187,8 +187,12 @@ The Burger footprint has a 0.23 m longitudinal and 0.20 m lateral semi-axis.
 RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
 `/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.
 Use **2D Nav Goal** to publish a target to `/command/pose`.
-The point display uses one filtered obstacle point per
-5 cm planar cell by default, while the solver uses all filtered points.
+The controller keeps every filtered return within `keep_full_range`.
+Beyond that distance it keeps the return with the lowest footprint barrier
+value in each planar cell. The first band's cell width is `voxel_size`
+and doubles each time the range doubles. The Burger defaults to full detail
+within 0.60 m and cell widths of 4, 8, and 16 cm in the next three bands.
+Both barrier modes use this reduced set, and RViz shows the same points.
 Point colors use reversed Magma based on distance from the robot. The blue
 nominal and magenta filtered arrows show one second of projected translation
 under each command.
