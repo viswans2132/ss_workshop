@@ -143,8 +143,7 @@ The [launch directory](launch/) contains RotorS and Gazebo scenarios, including
 [wall](launch/mav_with_wall.launch), [box](launch/mav_with_box.launch), and
 [multi-vehicle avoidance](launch/uav_avoidance.launch) setups. The
 [controller scripts](src/scripts/) include LiDAR-based CBF experiments and
-dedicated scripts for [wall avoidance](src/scripts/wall_cbf.py) and
-[landing](src/scripts/landing_cbf.py).
+a dedicated script for [wall avoidance](src/scripts/wall_cbf.py).
 
 ## Support
 
