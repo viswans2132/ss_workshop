@@ -1,18 +1,28 @@
 <launch>
+  <arg name="profile" default="husky"/>
   <arg name="points" default="points"/>
-  <arg name="obstacle_type" default="pointcloud2"/>
-  <arg name="obstacle_topic" default="$(eval 'scan' if arg('obstacle_type') == 'scan' else arg('points'))"/>
-  <arg name="odometry" default="odometry/filtered"/>
+  <arg name="obstacle_type" default=""/>
+  <arg name="obstacle_topic" default=""/>
+  <arg name="odometry" default=""/>
   <arg name="velocity" default="cmd_vel"/>
-  <arg name="body_frame" default="base_link"/>
+  <arg name="body_frame" default=""/>
+  <arg name="semi_axes" default=""/>
+  <arg name="self_filter_half_extents" default=""/>
   <arg name="viz" default="true"/>
+  <arg name="rviz" default="$(arg viz)"/>
 
   <node pkg="ss_workshop" type="unicycle_cbf.py" name="unicycle_cbf" output="screen">
-    <param name="obstacle_type" value="$(arg obstacle_type)" type="str"/>
-    <param name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
-    <remap from="odometry" to="$(arg odometry)"/>
+    <param name="profile" value="$(arg profile)" type="str"/>
+    <param if="$(eval arg('obstacle_type') != '')" name="obstacle_type" value="$(arg obstacle_type)" type="str"/>
+    <param if="$(eval arg('obstacle_topic') != '')" name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
+    <param if="$(eval arg('odometry') != '')" name="odometry_topic" value="$(arg odometry)" type="str"/>
+    <remap from="points" to="$(arg points)"/>
     <remap from="cmd_vel" to="$(arg velocity)"/>
-    <param name="body_frame" value="$(arg body_frame)"/>
+    <param if="$(eval arg('body_frame') != '')" name="body_frame" value="$(arg body_frame)" type="str"/>
+    <rosparam if="$(eval arg('semi_axes') != '')" param="semi_axes" subst_value="true">$(arg semi_axes)</rosparam>
+    <rosparam if="$(eval arg('self_filter_half_extents') != '')" param="self_filter_half_extents" subst_value="true">$(arg self_filter_half_extents)</rosparam>
     <param name="viz" value="$(arg viz)"/>
   </node>
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="unicycle_cbf_rviz" output="screen"
+        args="-d &quot;$(find ss_workshop)/rviz_config/unicycle_cbf.rviz&quot;"/>
 </launch>

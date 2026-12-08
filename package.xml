@@ -39,6 +39,7 @@
   <run_depend>tf2_ros</run_depend>
   <run_depend>gazebo_ros</run_depend>
   <run_depend>robot_state_publisher</run_depend>
+  <run_depend>rviz</run_depend>
   <run_depend>turtlebot3_description</run_depend>
   <run_depend>turtlebot3_gazebo</run_depend>
   <run_depend>xacro</run_depend>

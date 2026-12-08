@@ -93,7 +93,7 @@ catkin_install_python(PROGRAMS
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(FILES src/scripts/quadruped_cbf.json
+install(FILES src/scripts/quadruped_cbf.json src/scripts/unicycle_cbf.json
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 

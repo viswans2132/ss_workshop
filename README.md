@@ -146,7 +146,7 @@ In another terminal, with teleop idle, select the `sensor_msgs/LaserScan`
 input and use the simulation's odometry:
 
 ```bash
-roslaunch ss_workshop unicycle_cbf.launch obstacle_type:=scan obstacle_topic:=/scan odometry:=/odom body_frame:=base_footprint
+roslaunch ss_workshop unicycle_cbf.launch profile:=burger
 ```
 
 Set `body_frame` to the odometry message's `child_frame_id` if it differs.
@@ -154,8 +154,13 @@ Check that TF connects that frame to the scan's `header.frame_id`, typically
 `base_scan`. If it is missing, run the robot state publisher with the Burger
 URDF from the simulation. Check the transform with
 `rosrun tf tf_echo base_footprint base_scan`.
-Set the node's private `semi_axes` and `self_filter_half_extents` for the
-Burger before sending a goal. The defaults are sized for the Husky.
+The [JSON profiles](src/scripts/unicycle_cbf.json) supply the initial topics,
+body frame, footprint, and self-filter settings. The default profile is
+`husky`. Launch arguments such as `obstacle_type`, `obstacle_topic`,
+`odometry`, `body_frame`, and `semi_axes` override profile values.
+RViz opens with the CBF footprint and a goal tool that publishes to
+`/command/pose`. Enable **Laser scan** for the Burger or **Point cloud**
+for the Husky. Use `rviz:=false` to skip the viewer.
 Laser scans use the same planar range and self filters as point clouds.
 The height crop applies to point clouds only.
 

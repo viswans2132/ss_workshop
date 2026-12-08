@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """ROS 1 LiDAR CBF pose controller for unicycle-model robots."""
 
+import json
 import math
+from pathlib import Path
 from threading import Lock
 
 import numpy as np
@@ -85,16 +87,22 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper):
 
 class UnicycleCbf:
     def __init__(self):
-        obstacle_type = rospy.get_param("~obstacle_type", "pointcloud2")
+        profile_name = rospy.get_param("~profile", "")
+        profiles = json.loads(Path(__file__).with_suffix(".json").read_text())
+        if profile_name and profile_name not in profiles:
+            raise ValueError(f"Unknown profile {profile_name!r}. Choose from {', '.join(profiles)}")
+        self.profile = profiles[profile_name or "husky"]
+        obstacle_type = self.param("obstacle_type")
         obstacle_sources = {"pointcloud2": (PointCloud2, "points"), "scan": (LaserScan, "scan")}
         if obstacle_type not in obstacle_sources:
             raise ValueError("obstacle_type must be 'pointcloud2' or 'scan'")
         obstacle_class, default_topic = obstacle_sources[obstacle_type]
         obstacle_topic = rospy.get_param("~obstacle_topic", default_topic)
 
-        self.body_frame = rospy.get_param("~body_frame", "base_link")
-        self.axes = np.asarray(rospy.get_param("~semi_axes", [0.85, 0.57]), dtype=float)
-        self.self_filter = np.asarray(rospy.get_param("~self_filter_half_extents", [0.52, 0.36]), dtype=float)
+        odometry_topic = self.param("odometry_topic") if profile_name else "odometry"
+        self.body_frame = self.param("body_frame")
+        self.axes = np.asarray(self.param("semi_axes"), dtype=float)
+        self.self_filter = np.asarray(self.param("self_filter_half_extents"), dtype=float)
         if any(values.shape != (2,) or not np.all(np.isfinite(values) & (values > 0))
                for values in (self.axes, self.self_filter)):
             raise ValueError("semi_axes and self_filter_half_extents need two positive finite values")
@@ -128,7 +136,7 @@ class UnicycleCbf:
             if rospy.get_param("~viz", True) else None
         )
         self.subscribers = [
-            rospy.Subscriber("odometry", Odometry, self.on_odometry, queue_size=1),
+            rospy.Subscriber(odometry_topic, Odometry, self.on_odometry, queue_size=1),
             rospy.Subscriber(obstacle_topic, obstacle_class, self.on_obstacles, queue_size=1),
             rospy.Subscriber("command/pose", PoseStamped, self.on_goal, queue_size=1),
             rospy.Subscriber("stop", String, self.on_stop, queue_size=1),
@@ -136,9 +144,11 @@ class UnicycleCbf:
         self.status_service = rospy.Service("control_status", ControlStatus, self.on_status)
         rospy.on_shutdown(lambda: self.velocity_pub.publish(Twist()))
 
-    @staticmethod
-    def positive_param(name, default):
-        value = float(rospy.get_param("~" + name, default))
+    def param(self, name, default=None):
+        return rospy.get_param("~" + name, self.profile.get(name, default))
+
+    def positive_param(self, name, default):
+        value = float(self.param(name, default))
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"{name} must be finite and positive")
         return value
@@ -213,9 +223,10 @@ class UnicycleCbf:
                 raise ValueError("Point cloud has no finite XYZ samples")
 
         # Use odometry as the fixed frame to compensate for motion since capture.
-        translation, quaternion = self.tf.lookupTransformFull(
-            self.body_frame, now, message.header.frame_id, message.header.stamp, fixed_frame,
-        )
+        transform = self.body_frame, now, message.header.frame_id, message.header.stamp, fixed_frame
+        # A scan can arrive just before the odometry TF sample that brackets it.
+        self.tf.waitForTransformFull(*transform, rospy.Duration(0.05))
+        translation, quaternion = self.tf.lookupTransformFull(*transform)
         rotation = tf.transformations.quaternion_matrix(quaternion)[:3, :3]
         points = xyz @ rotation.T + translation
         xy, z = points[:, :2], points[:, 2]
@@ -248,7 +259,11 @@ class UnicycleCbf:
                 )
                 command = filter_command(nominal, points, self.axes, self.gain, self.lower, self.upper)
                 if command is None:
-                    rospy.logwarn_throttle(2.0, "Unicycle CBF could not produce a feasible command")
+                    inside = np.count_nonzero(np.sum((points / self.axes) ** 4, axis=1) < 1)
+                    rospy.logwarn_throttle(
+                        2.0, f"Unicycle CBF could not produce a feasible command "
+                        f"({inside} of {len(points)} obstacle points inside the safety footprint)",
+                    )
             except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
                 rospy.logwarn_throttle(2.0, f"Unicycle CBF input unavailable: {error}")
 
