@@ -8,10 +8,11 @@
     "self_filter_half_extents": [0.52, 0.36]
   },
   "burger": {
+    "shape": "power2",
     "obstacle_type": "scan",
     "odometry_topic": "odom",
     "body_frame": "base_footprint",
-    "semi_axes": [0.22, 0.20],
+    "semi_axes": [0.2, 0.20],
     "circular_radius": 0.25,
     "self_filter_half_extents": [0.11, 0.10],
     "max_forward_speed": 0.22

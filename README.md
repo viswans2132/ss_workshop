@@ -105,8 +105,8 @@ roslaunch ss_workshop quadruped_cbf.launch robot:=spot shape:=power4 mode:=per_p
 
 The [unicycle controller](src/scripts/unicycle_cbf.py) tracks a pose using a
 nonholonomic unicycle model. CVXOPT filters forward speed and yaw rate
-against a body-fixed footprint. The defaults are `shape:=power4` and
-`mode:=per_point`.
+against a body-fixed footprint. The Husky profile defaults to `power4` and
+the Burger profile defaults to `power2`. Both default to `per_point` mode.
 
 For the standard Husky Noetic simulation, enable the 3D LiDAR. Leave
 joystick and RViz teleop idle while testing pose tracking.
@@ -167,23 +167,28 @@ constraint. For example:
 roslaunch ss_workshop unicycle_cbf.launch profile:=burger mode:=per_point shape:=power2
 ```
 
-RViz opens with the CBF footprint, the downsampled obstacle points on
-`/unicycle_cbf/downsampled_points`, and a goal tool that publishes to
-`/command/pose`. The point display uses one filtered obstacle point per
+The Burger footprint has a 0.23 m longitudinal and 0.20 m lateral semi-axis.
+RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
+`/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.
+Use **2D Nav Goal** to publish a target to `/command/pose`.
+The point display uses one filtered obstacle point per
 5 cm planar cell by default, while the solver uses all filtered points.
 Point colors use reversed Magma based on distance from the robot. The blue
 nominal and magenta filtered arrows show one second of projected translation
 under each command.
 Enable **Laser scan** or **Point cloud** to see the raw input.
 Use `rviz:=false` to skip the viewer.
+If you change `first_tb3` in the simulation launch, set the **Robot model**
+display's **TF Prefix** to match.
 Laser scans use the same planar range and self filters as point clouds.
 The height crop applies to point clouds only.
 
 Reverse is disabled by default. Set `max_reverse_speed:=0.10` to allow the
 tracker to back toward goals behind the robot and align to the final yaw
 after reaching the target position. The QP applies the barrier constraints.
-The controller limits speed outside the solve and publishes zero if the
-limited result fails the barrier check.
+The controller applies the yaw-rate limit first, then the signed linear speed
+limit. Each limit scales both velocities together to preserve their ratio.
+The published command can violate the CBF after scaling.
 
 Before hardware use, tune the private
 `semi_axes`, `self_filter_half_extents`, and `height_crop` parameters for the

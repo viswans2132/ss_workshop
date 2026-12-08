@@ -80,20 +80,30 @@ def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", s
     return ((weights / total) @ rows)[None, :], np.array([-gain * composite])
 
 
+def limit_command(command, lower, upper):
+    """Apply yaw-rate and then signed linear speed limits with common scaling."""
+    limited = command.copy()
+    for axis in (1, 0):
+        value = limited[axis]
+        clipped = np.clip(value, lower[axis], upper[axis])
+        if clipped != value:
+            # Scale both inputs together so commanded curvature is preserved.
+            limited *= clipped / value
+    return limited
+
+
 def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
                    mode="per_point", sharpness=8.0):
     rows, bounds = barrier_constraints(points, semi_axes, gain, exponent, mode, sharpness)
     if not all(np.isfinite(values).all() for values in (nominal, rows, bounds)):
         return None
-    limited = np.clip(nominal, lower, upper)
-    if np.all(rows @ limited >= bounds):
-        return limited
+    if np.all(rows @ nominal >= bounds):
+        return limit_command(nominal, lower, upper)
 
-    identity = np.eye(2)
     try:
         solution = solvers.qp(
-            matrix(2.0 * identity),
-            matrix(-2.0 * limited),
+            matrix(2.0 * np.eye(2)),
+            matrix(-2.0 * nominal),
             matrix(-rows),
             matrix(-bounds),
             options={"show_progress": False},
@@ -105,11 +115,7 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4
     command = np.asarray(solution["x"]).reshape(2)
     if not np.isfinite(command).all():
         return None
-    # Saturation can invalidate the barrier. Reject any such command before publishing.
-    command = np.clip(command, lower, upper)
-    if np.any(rows @ command < bounds - 1e-5):
-        return None
-    return command
+    return limit_command(command, lower, upper)
 
 
 class UnicycleCbf:
@@ -178,7 +184,7 @@ class UnicycleCbf:
             from matplotlib.cm import magma_r
 
             self.distance_colormap = magma_r
-            self.marker_pub = rospy.Publisher("unicycle_cbf_footprint", Marker, queue_size=1)
+            self.marker_pub = rospy.Publisher("unicycle_cbf_footprint", Marker, queue_size=8)
             self.downsampled_pub = rospy.Publisher(
                 "unicycle_cbf/downsampled_points", PointCloud2, queue_size=1,
             )
@@ -246,6 +252,8 @@ class UnicycleCbf:
         return stamp != rospy.Time(0) and 0 <= (now - stamp).to_sec() <= self.timeout
 
     def obstacle_points(self, message, fixed_frame, now):
+        if not message.header.frame_id.strip().strip("/"):
+            raise ValueError("Obstacle message needs a nonempty header.frame_id")
         is_scan = isinstance(message, LaserScan)
         if is_scan:
             if (not all(math.isfinite(value) for value in (message.angle_min, message.angle_increment,
@@ -317,12 +325,6 @@ class UnicycleCbf:
                     nominal, points, self.axes, self.gain, self.lower, self.upper,
                     exponent=self.exponent, mode=self.mode, sharpness=self.composite_sharpness,
                 )
-                if command is None:
-                    inside = np.count_nonzero(np.sum((points / self.axes) ** self.exponent, axis=1) < 1)
-                    rospy.logwarn_throttle(
-                        2.0, f"Unicycle CBF could not produce a command within speed limits "
-                        f"({inside} of {len(points)} obstacle points inside the safety footprint)",
-                    )
 
         with self.lock:
             if self.stopped or stopped or goal is not self.goal:
@@ -345,6 +347,25 @@ class UnicycleCbf:
         if self.marker_pub is not None:
             self.publish_footprint(now)
             self.publish_control_arrows(now, nominal, command)
+            self.publish_goal_marker(goal, odometry)
+
+    def publish_goal_marker(self, goal, odometry):
+        marker = Marker()
+        marker.header.frame_id = self.body_frame
+        marker.ns = "unicycle_cbf_goal"
+        marker.type = Marker.ARROW
+        marker.pose.orientation.w = 1.0
+        if goal is None or odometry is None or (goal[0] and goal[0] != odometry[0].frame_id):
+            marker.action = Marker.DELETE
+        else:
+            marker.header.frame_id = odometry[0].frame_id
+            x, y, yaw = goal[1]
+            marker.pose.position = Point(x, y, 0.02)
+            marker.pose.orientation.z = math.sin(yaw / 2)
+            marker.pose.orientation.w = math.cos(yaw / 2)
+            marker.scale.x, marker.scale.y, marker.scale.z = 0.25, 0.04, 0.04
+            marker.color.r, marker.color.g, marker.color.a = 1.0, 0.86, 1.0
+        self.marker_pub.publish(marker)
 
     def publish_downsampled_points(self, points, stamp):
         cells = np.floor(points / self.viz_voxel_size)
