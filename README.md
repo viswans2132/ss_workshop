@@ -179,7 +179,13 @@ Use `rviz:=false` to skip the viewer.
 Laser scans use the same planar range and self filters as point clouds.
 The height crop applies to point clouds only.
 
-Reverse is disabled by default. Before hardware use, tune the private
+Reverse is disabled by default. Set `max_reverse_speed:=0.10` to allow the
+tracker to back toward goals behind the robot and align to the final yaw
+after reaching the target position. The QP applies the barrier constraints.
+The controller limits speed outside the solve and publishes zero if the
+limited result fails the barrier check.
+
+Before hardware use, tune the private
 `semi_axes`, `self_filter_half_extents`, and `height_crop` parameters for the
 actual footprint and sensor. Use speed and clearance margins appropriate
 for skid and braking, and route the rover's motion commands through the

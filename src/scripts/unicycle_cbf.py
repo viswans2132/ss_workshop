@@ -42,7 +42,8 @@ def pose_xy_yaw(pose):
     return result
 
 
-def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain, yaw_gain):
+def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain, yaw_gain,
+                    allow_reverse=False):
     displacement = goal[:2] - pose[:2]
     distance = np.linalg.norm(displacement)
     if distance <= position_tolerance:
@@ -51,8 +52,13 @@ def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain
         return np.array([0.0, 0.0 if reached else yaw_gain * yaw_error]), reached
 
     bearing_error = wrap_angle(math.atan2(displacement[1], displacement[0]) - pose[2])
-    forward = position_gain * distance * max(0.0, math.cos(bearing_error))
-    return np.array([forward, yaw_gain * bearing_error]), False
+    direction = 1.0
+    if allow_reverse and abs(bearing_error) > math.pi / 2:
+        # Track the goal with the rear of the robot when it needs less turning.
+        bearing_error -= math.copysign(math.pi, bearing_error)
+        direction = -1.0
+    speed = direction * position_gain * distance * max(0.0, math.cos(bearing_error))
+    return np.array([speed, yaw_gain * bearing_error]), False
 
 
 def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", sharpness=8.0):
@@ -87,17 +93,21 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4
     try:
         solution = solvers.qp(
             matrix(2.0 * identity),
-            matrix(-2.0 * nominal),
-            matrix(np.vstack((-rows, identity, -identity))),
-            matrix(np.concatenate((-bounds, upper, -lower))),
+            matrix(-2.0 * limited),
+            matrix(-rows),
+            matrix(-bounds),
             options={"show_progress": False},
         )
     except (ArithmeticError, ValueError):
         return None
     if solution["status"] != "optimal" or solution["x"] is None:
         return None
-    command = np.clip(np.asarray(solution["x"]).reshape(2), lower, upper)
-    if not np.isfinite(command).all() or np.any(rows @ command < bounds - 1e-5):
+    command = np.asarray(solution["x"]).reshape(2)
+    if not np.isfinite(command).all():
+        return None
+    # Saturation can invalidate the barrier. Reject any such command before publishing.
+    command = np.clip(command, lower, upper)
+    if np.any(rows @ command < bounds - 1e-5):
         return None
     return command
 
@@ -152,7 +162,7 @@ class UnicycleCbf:
         self.yaw_tolerance = self.positive_param("yaw_tolerance", 0.08)
         self.upper = np.array([self.positive_param("max_forward_speed", 0.35),
                                self.positive_param("max_yaw_rate", 0.5)])
-        reverse = float(rospy.get_param("~max_reverse_speed", 0.0))
+        reverse = float(self.param("max_reverse_speed", 0.0))
         if not math.isfinite(reverse) or reverse < 0:
             raise ValueError("max_reverse_speed must be finite and nonnegative")
         self.lower = np.array([-reverse, -self.upper[1]])
@@ -301,7 +311,7 @@ class UnicycleCbf:
             elif tracking and points is not None:
                 nominal, reached = nominal_command(
                     pose, goal[1], self.position_tolerance, self.yaw_tolerance,
-                    self.position_gain, self.yaw_gain,
+                    self.position_gain, self.yaw_gain, allow_reverse=self.lower[0] < 0,
                 )
                 command = filter_command(
                     nominal, points, self.axes, self.gain, self.lower, self.upper,
@@ -310,7 +320,7 @@ class UnicycleCbf:
                 if command is None:
                     inside = np.count_nonzero(np.sum((points / self.axes) ** self.exponent, axis=1) < 1)
                     rospy.logwarn_throttle(
-                        2.0, f"Unicycle CBF could not produce a feasible command "
+                        2.0, f"Unicycle CBF could not produce a command within speed limits "
                         f"({inside} of {len(points)} obstacle points inside the safety footprint)",
                     )
 

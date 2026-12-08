@@ -1,5 +1,25 @@
 # Work log
 
+## 2026-12-08
+
+- Added the TurtleBot3 Burger simulation launch and the Burger unicycle CBF
+  profile. The controller accepts LaserScan and PointCloud2 and uses timestamped
+  TF to project obstacles into the robot frame.
+- Added circular, power2, and power4 footprints with per-point and composite
+  barriers (`a30293a`). The RViz view shows the selected footprint, reversed
+  Magma obstacle points, and the blue nominal and magenta filtered commands.
+- Added opt-in reverse pose tracking. The QP now uses only CBF inequalities.
+  The controller limits the nominal and solved commands outside the QP and
+  stops if the limited result violates the barrier. This can stop the robot
+  even when another command within the actuator limits would satisfy the CBF.
+- Verified with synthetic inputs that the controller tracks a rear goal in
+  reverse, slows for a rear obstacle, aligns to goal yaw, and rejects commands
+  that violate the barrier after saturation. Tested both barrier modes.
+- Next, test forward and reverse tracking in Burger Gazebo, first in open space
+  and then near a rear obstacle. Use
+  `roslaunch ss_workshop unicycle_cbf.launch profile:=burger shape:=power2 mode:=per_point max_reverse_speed:=0.10`.
+  Live validation of the reverse tracking and RViz changes remains open.
+
 ## 2026-12-07
 
 ### Completed

@@ -11,6 +11,7 @@
   <arg name="body_frame" default=""/>
   <arg name="semi_axes" default=""/>
   <arg name="self_filter_half_extents" default=""/>
+  <arg name="max_reverse_speed" default=""/>
   <arg name="viz" default="true"/>
   <arg name="rviz" default="$(arg viz)"/>
 
@@ -27,6 +28,7 @@
     <param if="$(eval arg('body_frame') != '')" name="body_frame" value="$(arg body_frame)" type="str"/>
     <rosparam if="$(eval arg('semi_axes') != '')" param="semi_axes" subst_value="true">$(arg semi_axes)</rosparam>
     <rosparam if="$(eval arg('self_filter_half_extents') != '')" param="self_filter_half_extents" subst_value="true">$(arg self_filter_half_extents)</rosparam>
+    <param if="$(eval arg('max_reverse_speed') != '')" name="max_reverse_speed" value="$(arg max_reverse_speed)" type="double"/>
     <param name="viz" value="$(arg viz)"/>
   </node>
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="unicycle_cbf_rviz" output="screen"
