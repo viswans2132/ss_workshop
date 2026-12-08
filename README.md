@@ -167,6 +167,22 @@ constraint. For example:
 roslaunch ss_workshop unicycle_cbf.launch profile:=burger mode:=per_point shape:=power2
 ```
 
+To try the near-identity diffeomorphism (NID) controller, launch:
+
+```bash
+roslaunch ss_workshop unicycle_cbf.launch profile:=burger controller:=nid
+```
+
+The NID controller solves in planar velocity coordinates for a virtual point
+ahead of the robot. The `nid_lookahead` profile parameter defaults to 0.10 m
+for Burger and 0.40 m for Husky. Its
+forward speed and yaw-rate limits default to 0.30 m/s and 0.80 rad/s.
+The CBF still uses the selected body-fixed footprint.
+The Burger NID profile uses a position gain of 2.0, a 0.05 m position
+tolerance, a 0.23 m/s nominal virtual speed limit, and a 0.15 m/s filtered
+virtual component limit. That last limit can reduce the effective forward
+speed below the configured command limit.
+
 The Burger footprint has a 0.23 m longitudinal and 0.20 m lateral semi-axis.
 RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
 `/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.

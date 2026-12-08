@@ -1,35 +1,38 @@
 <launch>
   <arg name="config" default="$(find ss_workshop)/config/unicycle_cbf.json"/>
   <arg name="profile" default="husky"/>
+  <arg name="controller" default="direct"/>
+  <arg name="nid_lookahead" default=""/>
   <arg name="shape" default=""/>
-  <arg name="mode" default="per_point"/>
+  <arg name="mode" default=""/>
   <arg name="points" default="points"/>
   <arg name="obstacle_type" default=""/>
   <arg name="obstacle_topic" default=""/>
   <arg name="odometry" default=""/>
-  <arg name="velocity" default="cmd_vel"/>
+  <arg name="velocity" default=""/>
   <arg name="body_frame" default=""/>
   <arg name="semi_axes" default=""/>
   <arg name="self_filter_half_extents" default=""/>
   <arg name="max_reverse_speed" default=""/>
-  <arg name="viz" default="true"/>
-  <arg name="rviz" default="$(arg viz)"/>
+  <arg name="viz" default=""/>
+  <arg name="rviz" default="$(eval True if arg('viz') == '' else arg('viz'))"/>
 
-  <node pkg="ss_workshop" type="unicycle_cbf.py" name="unicycle_cbf" output="screen">
+  <node pkg="ss_workshop" type="$(eval {'direct': 'unicycle_cbf.py', 'nid': 'unicycle_cbf_nid.py'}[arg('controller')])" name="unicycle_cbf" output="screen">
     <param name="config" value="$(arg config)" type="str"/>
     <param name="profile" value="$(arg profile)" type="str"/>
+    <param if="$(eval arg('nid_lookahead') != '')" name="nid_lookahead" value="$(arg nid_lookahead)" type="double"/>
     <param if="$(eval arg('shape') != '')" name="shape" value="$(arg shape)" type="str"/>
-    <param name="mode" value="$(arg mode)" type="str"/>
+    <param if="$(eval arg('mode') != '')" name="mode" value="$(arg mode)" type="str"/>
     <param if="$(eval arg('obstacle_type') != '')" name="obstacle_type" value="$(arg obstacle_type)" type="str"/>
     <param if="$(eval arg('obstacle_topic') != '')" name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
     <param if="$(eval arg('odometry') != '')" name="odometry_topic" value="$(arg odometry)" type="str"/>
     <remap from="points" to="$(arg points)"/>
-    <remap from="cmd_vel" to="$(arg velocity)"/>
+    <param if="$(eval arg('velocity') != '')" name="velocity_topic" value="$(arg velocity)" type="str"/>
     <param if="$(eval arg('body_frame') != '')" name="body_frame" value="$(arg body_frame)" type="str"/>
     <rosparam if="$(eval arg('semi_axes') != '')" param="semi_axes" subst_value="true">$(arg semi_axes)</rosparam>
     <rosparam if="$(eval arg('self_filter_half_extents') != '')" param="self_filter_half_extents" subst_value="true">$(arg self_filter_half_extents)</rosparam>
     <param if="$(eval arg('max_reverse_speed') != '')" name="max_reverse_speed" value="$(arg max_reverse_speed)" type="double"/>
-    <param name="viz" value="$(arg viz)"/>
+    <param if="$(eval arg('viz') != '')" name="viz" value="$(arg viz)" type="bool"/>
   </node>
   <node if="$(arg rviz)" pkg="rviz" type="rviz" name="unicycle_cbf_rviz" output="screen"
         args="-d &quot;$(find ss_workshop)/rviz_config/unicycle_cbf.rviz&quot;"/>

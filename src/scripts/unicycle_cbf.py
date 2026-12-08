@@ -83,6 +83,9 @@ def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", s
 def limit_command(command, lower, upper):
     """Apply yaw-rate and then signed linear speed limits with common scaling."""
     limited = command.copy()
+    # Solver roundoff at zero forward speed must not erase a valid in-place turn.
+    if lower[0] == 0.0 and -1e-8 <= limited[0] < 0.0:
+        limited[0] = 0.0
     for axis in (1, 0):
         value = limited[axis]
         clipped = np.clip(value, lower[axis], upper[axis])
@@ -93,18 +96,20 @@ def limit_command(command, lower, upper):
 
 
 def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
-                   mode="per_point", sharpness=8.0):
+                   mode="per_point", sharpness=8.0, yaw_scale=1.0):
     rows, bounds = barrier_constraints(points, semi_axes, gain, exponent, mode, sharpness)
     if not all(np.isfinite(values).all() for values in (nominal, rows, bounds)):
         return None
     if np.all(rows @ nominal >= bounds):
         return limit_command(nominal, lower, upper)
 
+    # In NID coordinates the body-aligned virtual velocity is [v, lookahead * omega].
+    input_scale = np.array([1.0, yaw_scale])
     try:
         solution = solvers.qp(
             matrix(2.0 * np.eye(2)),
-            matrix(-2.0 * nominal),
-            matrix(-rows),
+            matrix(-2.0 * nominal * input_scale),
+            matrix(-rows / input_scale),
             matrix(-bounds),
             options={"show_progress": False},
         )
@@ -112,13 +117,16 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4
         return None
     if solution["status"] != "optimal" or solution["x"] is None:
         return None
-    command = np.asarray(solution["x"]).reshape(2)
+    command = np.asarray(solution["x"]).reshape(2) / input_scale
     if not np.isfinite(command).all():
         return None
     return limit_command(command, lower, upper)
 
 
 class UnicycleCbf:
+    default_speed_limits = {}
+    yaw_scale = 1.0
+
     def __init__(self):
         profile_name = rospy.get_param("~profile", "")
         config = rospy.get_param("~config", "")
@@ -133,6 +141,8 @@ class UnicycleCbf:
         if obstacle_type not in obstacle_sources:
             raise ValueError("obstacle_type must be 'pointcloud2' or 'scan'")
         obstacle_class, default_topic = obstacle_sources[obstacle_type]
+        if obstacle_type == self.profile.get("obstacle_type"):
+            default_topic = self.profile.get("obstacle_topic", default_topic)
         obstacle_topic = rospy.get_param("~obstacle_topic", default_topic)
 
         odometry_topic = self.param("odometry_topic") if profile_name else "odometry"
@@ -154,7 +164,7 @@ class UnicycleCbf:
         if any(values.shape != (2,) or not np.all(np.isfinite(values) & (values > 0))
                for values in (self.axes, self.self_filter)):
             raise ValueError("semi_axes and self_filter_half_extents need two positive finite values")
-        self.height = np.asarray(rospy.get_param("~height_crop", [0.05, 0.90]), dtype=float)
+        self.height = np.asarray(self.param("height_crop", [0.05, 0.90]), dtype=float)
         if self.height.shape != (2,) or not np.isfinite(self.height).all() or self.height[0] >= self.height[1]:
             raise ValueError("height_crop needs two increasing finite values")
 
@@ -178,9 +188,9 @@ class UnicycleCbf:
         self.stopped = False
         self.status = self.stall_count = 0
         self.tf = tf.TransformListener()
-        self.velocity_pub = rospy.Publisher("cmd_vel", Twist, queue_size=1)
+        self.velocity_pub = rospy.Publisher(self.param("velocity_topic", "cmd_vel"), Twist, queue_size=1)
         self.marker_pub = self.downsampled_pub = None
-        if rospy.get_param("~viz", True):
+        if self.param("viz", True):
             from matplotlib.cm import magma_r
 
             self.distance_colormap = magma_r
@@ -199,7 +209,21 @@ class UnicycleCbf:
         rospy.on_shutdown(lambda: self.velocity_pub.publish(Twist()))
 
     def param(self, name, default=None):
-        return rospy.get_param("~" + name, self.profile.get(name, default))
+        default = self.default_speed_limits.get(name, self.profile.get(name, default))
+        return rospy.get_param("~" + name, default)
+
+    def nominal_control(self, pose, goal):
+        return nominal_command(
+            pose, goal, self.position_tolerance, self.yaw_tolerance,
+            self.position_gain, self.yaw_gain, allow_reverse=self.lower[0] < 0,
+        )
+
+    def filtered_control(self, nominal, points):
+        return filter_command(
+            nominal, points, self.axes, self.gain, self.lower, self.upper,
+            exponent=self.exponent, mode=self.mode, sharpness=self.composite_sharpness,
+            yaw_scale=self.yaw_scale,
+        )
 
     def positive_param(self, name, default):
         value = float(self.param(name, default))
@@ -317,14 +341,9 @@ class UnicycleCbf:
             if tracking and goal[0] and goal[0] != header.frame_id:
                 rospy.logwarn_throttle(2.0, f"Goal frame must match odometry frame {header.frame_id!r}")
             elif tracking and points is not None:
-                nominal, reached = nominal_command(
-                    pose, goal[1], self.position_tolerance, self.yaw_tolerance,
-                    self.position_gain, self.yaw_gain, allow_reverse=self.lower[0] < 0,
-                )
-                command = filter_command(
-                    nominal, points, self.axes, self.gain, self.lower, self.upper,
-                    exponent=self.exponent, mode=self.mode, sharpness=self.composite_sharpness,
-                )
+                nominal, reached = self.nominal_control(pose, goal[1])
+                nominal = np.clip(nominal, self.lower, self.upper)
+                command = self.filtered_control(nominal, points)
 
         with self.lock:
             if self.stopped or stopped or goal is not self.goal:
