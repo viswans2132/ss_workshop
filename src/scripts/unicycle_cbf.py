@@ -56,14 +56,53 @@ def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain
         reached = abs(yaw_error) <= yaw_tolerance
         return np.array([0.0, 0.0 if reached else yaw_gain * yaw_error]), reached
 
-    bearing_error = wrap_angle(math.atan2(displacement[1], displacement[0]) - pose[2])
+    heading = math.atan2(displacement[1], displacement[0])
+    return heading_command(pose[2], heading, position_gain * distance, yaw_gain, allow_reverse), False
+
+
+def heading_command(yaw, heading, speed, yaw_gain, allow_reverse):
+    bearing_error = wrap_angle(heading - yaw)
     direction = 1.0
     if allow_reverse and abs(bearing_error) > math.pi / 2:
-        # Track the goal with the rear of the robot when it needs less turning.
+        # Use the rear of the robot when it needs less turning.
         bearing_error -= math.copysign(math.pi, bearing_error)
         direction = -1.0
-    speed = direction * position_gain * distance * max(0.0, math.cos(bearing_error))
-    return np.array([speed, yaw_gain * bearing_error]), False
+    linear_speed = direction * speed * max(0.0, math.cos(bearing_error))
+    return np.array([linear_speed, yaw_gain * bearing_error])
+
+
+def recovery_heading(pose, goal, points, distance):
+    """Choose an outgoing travel direction from the closest obstacle."""
+    closest = points[np.argmin(np.sum(points ** 2, axis=1))]
+    obstacle_bearing = math.atan2(closest[1], closest[0])
+    frontal = math.cos(obstacle_bearing)
+    if frontal <= -math.sin(math.radians(15)):
+        return pose[2]
+    # Start with the two obstacle tangents, then point outward. Head-on
+    # obstacles get a larger departure from the tangent than side obstacles.
+    separation = math.radians(105 + 30 * max(0.0, frontal))
+    bearings = np.array([wrap_angle(obstacle_bearing - separation),
+                         wrap_angle(obstacle_bearing + separation)])
+    body_targets = distance * np.column_stack((np.cos(bearings), np.sin(bearings)))
+    clearance = np.min(np.linalg.norm(points[:, None] - body_targets, axis=2), axis=0)
+    headings = bearings + pose[2]
+    targets = pose[:2] + distance * np.column_stack((np.cos(headings), np.sin(headings)))
+    goal_distance = np.linalg.norm(targets - goal[:2], axis=1)
+    scores = clearance - 0.25 * distance * np.abs(bearings)
+    index = max(range(2), key=lambda i: (scores[i], -goal_distance[i]))
+    return wrap_angle(headings[index])
+
+
+def recovery_command(yaw, heading, speed, yaw_gain, lower, upper, min_turn_radius):
+    command = heading_command(yaw, heading, speed, yaw_gain, lower[0] < 0)
+    turning_in_place = abs(command[1] / yaw_gain) > math.pi / 4
+    command = np.clip(command, lower, upper)
+    if turning_in_place:
+        command[0] = 0.0
+    else:
+        yaw_limit = abs(command[0]) / min_turn_radius
+        command[1] = np.clip(command[1], -yaw_limit, yaw_limit)
+    return command
 
 
 def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", sharpness=8.0,
@@ -102,21 +141,20 @@ def limit_command(command, lower, upper):
     return limited
 
 
-def downsample_obstacles(points, semi_axes, exponent, voxel_size, full_range,
+def downsample_obstacles(points, semi_axes, exponent, voxel_size, band_range,
                          *, footprint_offset=(0.0, 0.0)):
-    """Keep all nearby returns and the lowest-barrier return in each farther cell."""
-    nearby = np.linalg.norm(points, axis=1) <= full_range
-    far = points[~nearby]
-    if not len(far):
+    """Keep the lowest-barrier return in each range-dependent cell."""
+    if not len(points):
         return points
 
-    bands = np.floor(np.log2(np.linalg.norm(far, axis=1) / full_range))
+    ranges = np.linalg.norm(points, axis=1)
+    bands = np.floor(np.log2(np.maximum(1.0, ranges / band_range)))
     widths = voxel_size * np.exp2(bands)
-    cells = np.column_stack((bands, np.floor(far / widths[:, None])))
-    barrier = np.sum(((far - footprint_offset) / semi_axes) ** exponent, axis=1) - 1
+    cells = np.column_stack((bands, np.floor(points / widths[:, None])))
+    barrier = np.sum(((points - footprint_offset) / semi_axes) ** exponent, axis=1) - 1
     order = np.argsort(barrier, kind="stable")
     _, first = np.unique(cells[order], axis=0, return_index=True)
-    return np.concatenate((points[nearby], far[order[first]]))
+    return points[order[first]]
 
 
 def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
@@ -199,7 +237,9 @@ class UnicycleCbf:
 
         self.range = self.positive_param("range_limit", 4.0)
         self.voxel_size = self.positive_param("voxel_size", self.param("viz_voxel_size", 0.05))
-        self.keep_full_range = self.positive_param("keep_full_range", self.param("viz_keep_full_range", 0.60))
+        self.voxel_band_range = self.positive_param(
+            "voxel_band_range", self.param("keep_full_range", self.param("viz_keep_full_range", 0.60)),
+        )
         self.gain = self.positive_param("barrier_gain", 2.0)
         self.rate = self.positive_param("rate_hz", 10.0)
         self.timeout = self.positive_param("input_timeout", 0.5)
@@ -207,6 +247,11 @@ class UnicycleCbf:
         self.yaw_gain = self.positive_param("yaw_gain", 1.0)
         self.position_tolerance = self.positive_param("position_tolerance", 0.15)
         self.yaw_tolerance = self.positive_param("yaw_tolerance", 0.08)
+        self.deadlock_min_goal_distance = self.positive_param("deadlock_min_goal_distance", 0.30)
+        self.deadlock_recovery_distance = self.positive_param("deadlock_recovery_distance", 0.30)
+        self.deadlock_recovery_speed = self.positive_param("deadlock_recovery_speed", 0.10)
+        self.deadlock_min_turn_radius = self.positive_param("deadlock_min_turn_radius", 0.20)
+        self.deadlock_recovery_timeout = self.positive_param("deadlock_recovery_timeout", 5.0)
         self.upper = np.array([self.positive_param("max_forward_speed", 0.35),
                                self.positive_param("max_yaw_rate", 0.5)])
         reverse = float(self.param("max_reverse_speed", 0.0))
@@ -216,6 +261,7 @@ class UnicycleCbf:
 
         self.lock = Lock()
         self.goal = self.odometry = self.obstacles = None
+        self.recovery = None
         self.stopped = False
         self.status = self.stall_count = 0
         self.tf = tf.TransformListener()
@@ -290,12 +336,14 @@ class UnicycleCbf:
                         and abs(wrap_angle(previous[2] - goal[2])) < 0.01):
                     return
             self.goal = message.header.frame_id, goal
+            self.recovery = None
             self.status = self.stall_count = 0
 
     def on_stop(self, message):
         with self.lock:
             self.stopped = bool(message.data)
             if self.stopped:
+                self.recovery = None
                 self.stall_count = 0
                 self.velocity_pub.publish(Twist())
 
@@ -352,8 +400,10 @@ class UnicycleCbf:
     def step(self):
         with self.lock:
             odometry, goal, obstacles, stopped = self.odometry, self.goal, self.obstacles, self.stopped
+            recovery = previous_recovery = self.recovery
 
         nominal = command = None
+        observed_points = None
         reached = False
         now = rospy.Time.now()
         tracking = not stopped and goal is not None
@@ -364,9 +414,9 @@ class UnicycleCbf:
             points = None
             try:
                 # Use the latest odometry stamp so the target transform already exists.
-                points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
+                observed_points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
                 points = downsample_obstacles(
-                    points, self.axes, self.exponent, self.voxel_size, self.keep_full_range,
+                    observed_points, self.axes, self.exponent, self.voxel_size, self.voxel_band_range,
                     footprint_offset=self.footprint_offset,
                 )
             except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
@@ -376,27 +426,55 @@ class UnicycleCbf:
             if tracking and goal[0] and goal[0] != header.frame_id:
                 rospy.logwarn_throttle(2.0, f"Goal frame must match odometry frame {header.frame_id!r}")
             elif tracking and points is not None:
-                nominal, reached = self.nominal_control(pose, goal[1])
-                nominal = np.clip(nominal, self.lower, self.upper)
-                command = self.filtered_control(nominal, points)
+                if recovery is not None:
+                    heading, start, deadline = recovery
+                    if now >= deadline or np.linalg.norm(pose[:2] - start) >= self.deadlock_recovery_distance:
+                        recovery = None
+                if recovery is None:
+                    nominal, reached = self.nominal_control(pose, goal[1])
+                    nominal = np.clip(nominal, self.lower, self.upper)
+                    command = self.filtered_control(nominal, points)
+                    if command is None:
+                        scaled = (observed_points - self.footprint_offset) / self.axes
+                        if np.any(np.sum(scaled ** self.exponent, axis=1) < 1.0):
+                            # Count failed solves with a footprint intrusion as stalled motion.
+                            command = np.zeros(2)
+                else:
+                    command = nominal = recovery_command(
+                        pose[2], heading, self.deadlock_recovery_speed, self.yaw_gain,
+                        self.lower, self.upper, self.deadlock_min_turn_radius,
+                    )
 
         with self.lock:
-            if self.stopped or stopped or goal is not self.goal:
+            if self.stopped or stopped or goal is not self.goal or previous_recovery is not self.recovery:
                 nominal = command = None
             twist = Twist()
             if command is None:
+                self.recovery = None
                 self.stall_count = 0
             else:
+                if previous_recovery is not recovery:
+                    self.stall_count = 0
                 twist.linear.x, twist.angular.z = map(float, command)
-                if reached and np.all(np.abs(command) < 0.01):
+                if reached and recovery is None and np.all(np.abs(command) < 0.01):
                     self.status = 1
                     self.stall_count = 0
                 elif np.all(np.abs(command) < 0.01):
                     self.stall_count += 1
                     if self.stall_count >= self.rate:
                         self.status = 2
+                        if (recovery is None and np.any(np.abs(nominal) >= 0.01)
+                                and np.linalg.norm(goal[1][:2] - pose[:2]) > self.deadlock_min_goal_distance
+                                and len(observed_points)):
+                            heading = recovery_heading(pose, goal[1], observed_points,
+                                                       self.deadlock_recovery_distance)
+                            recovery = heading, pose[:2].copy(), now + rospy.Duration(self.deadlock_recovery_timeout)
+                            self.stall_count = 0
+                            rospy.loginfo("Unicycle CBF recovery heading: %.1f degrees in %s",
+                                          math.degrees(heading), header.frame_id)
                 else:
                     self.status = self.stall_count = 0
+                self.recovery = recovery
             self.velocity_pub.publish(twist)
         if self.marker_pub is not None:
             self.publish_footprint(now)

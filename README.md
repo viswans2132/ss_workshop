@@ -179,7 +179,7 @@ for Burger and 0.40 m for Husky. Its
 forward speed and yaw-rate limits default to 0.30 m/s and 0.80 rad/s.
 The CBF still uses the selected body-fixed footprint.
 The Burger NID profile uses a position gain of 2.0, a 0.05 m position
-tolerance, a 0.23 m/s nominal virtual speed limit, and a 0.15 m/s filtered
+tolerance, a 0.33 m/s nominal virtual speed limit, and a 0.25 m/s filtered
 virtual component limit. That last limit can reduce the effective forward
 speed below the configured command limit.
 
@@ -189,12 +189,11 @@ RViz draws the footprint at the same offset.
 RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
 `/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.
 Use **2D Nav Goal** to publish a target to `/command/pose`.
-The controller keeps every filtered return within `keep_full_range`.
-Beyond that distance it keeps the return with the lowest footprint barrier
-value in each planar cell. The first band's cell width is `voxel_size`
-and doubles each time the range doubles. The full-detail radius is about
-2.4 times the longitudinal footprint semi-axis. Burger uses 0.60 m with a
-4 cm base cell width. Husky uses 2.00 m with a 14 cm base cell width.
+The controller keeps the return with the lowest footprint barrier value in
+each planar cell, including nearby returns. The cell width starts at
+`voxel_size` and doubles at twice `voxel_band_range`, then doubles again
+each time the range doubles. Burger uses 20 cm cells below 1.20 m and 40 cm
+cells from 1.20 to 2.40 m. Husky uses 14 cm cells below 4.00 m.
 Both barrier modes use this reduced set, and RViz shows the same points.
 Point colors use reversed Magma based on distance from the robot. The blue
 nominal and magenta filtered arrows show one second of projected translation
@@ -205,6 +204,19 @@ If you change `first_tb3` in the simulation launch, set the **Robot model**
 display's **TF Prefix** to match.
 Laser scans use the same planar range and self filters as point clouds.
 The height crop applies to point clouds only.
+
+When a nonzero nominal command produces near-zero filtered motion for about
+one second and the goal is more than 0.30 m away, the controller tries a
+temporary escape velocity. A failed solve also counts as stalled motion if a
+return is inside the footprint. Recovery uses the closest filtered return
+before voxel downsampling. It chooses an outward diagonal for a front
+obstacle, a mostly forward heading with an outward component for a side
+obstacle, or forward travel when the obstacle is behind. It turns in place
+for large heading errors and limits yaw rate while translating according to
+`deadlock_min_turn_radius`. The controller commands up to 0.10 m/s and
+bypasses the CBF for that maneuver. Speed limits and
+fresh-input checks still apply. Normal CBF-filtered goal tracking resumes
+after 0.30 m of displacement or a 5-second timeout.
 
 Reverse is disabled by default. Set `max_reverse_speed:=0.10` to allow the
 tracker to back toward goals behind the robot and align to the final yaw

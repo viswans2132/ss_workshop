@@ -2,6 +2,27 @@
 
 ## 2026-12-08
 
+### Burger short recovery and scan downsampling
+
+- Applied range-dependent voxel downsampling to nearby returns as well as
+  distant ones. Burger starts at 0.20 m per cell, and both CBF modes use the
+  same reduced cloud shown in RViz.
+- Added a short recovery maneuver to both direct and NID control for stalls
+  such as a noisy return appearing inside the footprint. The controller
+  uses the closest return to choose an escape heading and temporarily
+  bypasses the CBF, retaining speed limits, fresh-input checks, and stop
+  handling. The original goal resumes after 0.30 m of displacement or 5 s.
+- Set the Burger barrier gain to 0.3. The direct limits are 0.33 m/s forward
+  and 0.8 rad/s yaw. The NID nominal and filtered virtual velocity limits
+  are 0.33 m/s and 0.25 m/s, respectively.
+- Synthetic checks covered the recovery trigger, front and side escape
+  directions, the turning-radius limit, and resuming normal filtering.
+  The isolated ROS NID smoke test produced an in-place turn for the front
+  case and forward motion away from the side return. Live Gazebo behavior
+  remains unverified.
+
+### Earlier work
+
 - Added the TurtleBot3 Burger simulation launch and the Burger unicycle CBF
   profile. The controller accepts LaserScan and PointCloud2 and uses timestamped
   TF to project obstacles into the robot frame.
