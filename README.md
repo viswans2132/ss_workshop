@@ -183,7 +183,9 @@ tolerance, a 0.23 m/s nominal virtual speed limit, and a 0.15 m/s filtered
 virtual component limit. That last limit can reduce the effective forward
 speed below the configured command limit.
 
-The Burger footprint has a 0.25 m longitudinal and 0.20 m lateral semi-axis.
+The Burger's `footprint_offset` centers the CBF footprint and self-filter
+0.032 m behind the wheel axle, at the chassis collision center in the URDF.
+RViz draws the footprint at the same offset.
 RViz opens with the robot model, the CBF footprint, the downsampled obstacle points on
 `/unicycle_cbf/downsampled_points`, and a yellow arrow showing the goal pose.
 Use **2D Nav Goal** to publish a target to `/command/pose`.

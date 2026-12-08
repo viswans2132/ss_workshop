@@ -66,12 +66,14 @@ def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain
     return np.array([speed, yaw_gain * bearing_error]), False
 
 
-def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", sharpness=8.0):
+def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", sharpness=8.0,
+                        *, footprint_offset=(0.0, 0.0)):
     """Return A, b for A @ [forward speed, yaw rate] >= b."""
-    scaled = points / semi_axes
+    scaled = (points - footprint_offset) / semi_axes
     barrier = np.sum(scaled ** exponent, axis=1) - 1
     dx, dy = (exponent * scaled ** (exponent - 1) / semi_axes).T
     x, y = points.T
+    # Obstacle motion uses axle-relative coordinates, even when the footprint is offset.
     # A stationary world point obeys Xdot = -v + wY and Ydot = -wX.
     rows = np.column_stack((-dx, y * dx - x * dy))
     if mode == "per_point" or not len(points):
@@ -100,7 +102,8 @@ def limit_command(command, lower, upper):
     return limited
 
 
-def downsample_obstacles(points, semi_axes, exponent, voxel_size, full_range):
+def downsample_obstacles(points, semi_axes, exponent, voxel_size, full_range,
+                         *, footprint_offset=(0.0, 0.0)):
     """Keep all nearby returns and the lowest-barrier return in each farther cell."""
     nearby = np.linalg.norm(points, axis=1) <= full_range
     far = points[~nearby]
@@ -110,15 +113,17 @@ def downsample_obstacles(points, semi_axes, exponent, voxel_size, full_range):
     bands = np.floor(np.log2(np.linalg.norm(far, axis=1) / full_range))
     widths = voxel_size * np.exp2(bands)
     cells = np.column_stack((bands, np.floor(far / widths[:, None])))
-    barrier = np.sum((far / semi_axes) ** exponent, axis=1) - 1
+    barrier = np.sum(((far - footprint_offset) / semi_axes) ** exponent, axis=1) - 1
     order = np.argsort(barrier, kind="stable")
     _, first = np.unique(cells[order], axis=0, return_index=True)
     return np.concatenate((points[nearby], far[order[first]]))
 
 
 def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
-                   mode="per_point", sharpness=8.0, yaw_scale=1.0):
-    rows, bounds = barrier_constraints(points, semi_axes, gain, exponent, mode, sharpness)
+                   mode="per_point", sharpness=8.0, yaw_scale=1.0, footprint_offset=(0.0, 0.0)):
+    rows, bounds = barrier_constraints(
+        points, semi_axes, gain, exponent, mode, sharpness, footprint_offset=footprint_offset,
+    )
     if not all(np.isfinite(values).all() for values in (nominal, rows, bounds)):
         return None
     if np.all(rows @ nominal >= bounds):
@@ -181,6 +186,9 @@ class UnicycleCbf:
             self.axes = np.full(2, self.positive_param("circular_radius", 0.94))
         else:
             self.axes = np.asarray(self.param("semi_axes"), dtype=float)
+        self.footprint_offset = np.asarray(self.param("footprint_offset", [0.0, 0.0]), dtype=float)
+        if self.footprint_offset.shape != (2,) or not np.isfinite(self.footprint_offset).all():
+            raise ValueError("footprint_offset needs two finite values")
         self.self_filter = np.asarray(self.param("self_filter_half_extents"), dtype=float)
         if any(values.shape != (2,) or not np.all(np.isfinite(values) & (values > 0))
                for values in (self.axes, self.self_filter)):
@@ -245,6 +253,7 @@ class UnicycleCbf:
             nominal, points, self.axes, self.gain, self.lower, self.upper,
             exponent=self.exponent, mode=self.mode, sharpness=self.composite_sharpness,
             yaw_scale=self.yaw_scale,
+            footprint_offset=self.footprint_offset,
         )
 
     def positive_param(self, name, default):
@@ -333,7 +342,7 @@ class UnicycleCbf:
         points = xyz @ rotation.T + translation
         xy, z = points[:, :2], points[:, 2]
         keep = (
-            (np.abs(xy) > self.self_filter).any(axis=1)
+            (np.abs(xy - self.footprint_offset) > self.self_filter).any(axis=1)
             & (np.sum(xy ** 2, axis=1) <= self.range ** 2)
         )
         if not is_scan:
@@ -358,6 +367,7 @@ class UnicycleCbf:
                 points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
                 points = downsample_obstacles(
                     points, self.axes, self.exponent, self.voxel_size, self.keep_full_range,
+                    footprint_offset=self.footprint_offset,
                 )
             except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
                 rospy.logwarn_throttle(2.0, f"Unicycle CBF input unavailable: {error}")
@@ -456,6 +466,7 @@ class UnicycleCbf:
         marker.ns = "unicycle_cbf_footprint"
         marker.type = Marker.LINE_STRIP
         marker.frame_locked = True
+        marker.pose.position.x, marker.pose.position.y = map(float, self.footprint_offset)
         marker.pose.orientation.w = 1.0
         marker.scale.x = 0.025
         marker.color.g = marker.color.a = 1.0
