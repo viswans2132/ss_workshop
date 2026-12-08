@@ -29,11 +29,8 @@ controllers share these profiles. Both support circular, elliptical
 (`power2`), and superelliptical (`power4`) footprints, with per-point and
 composite barrier modes.
 
-For the LiDAR-based composite CBF formulation used by `quadruped_cbf`, cite
-V. N. Sankaranarayanan, V. K. Viswanathan, A. Saradagi, S. Satpute, and
-G. Nikolakopoulos. “Reactive Robot-Centric Safety for Autonomous Navigation
-in Constrained and Dynamic Environments.” arXiv preprint, 2026.
-[arXiv:2605.15782](https://arxiv.org/abs/2605.15782)
+For the LiDAR-based composite CBF formulation used by `quadruped_cbf`, see
+the [BibTeX entries](#citations).
 
 ### Go1 simulation
 
@@ -165,15 +162,35 @@ ROS tutorial.
 
 ## Citations
 
-The original AERO-TRAIN tutorial cites the following publications.
-[Original tutorial citations](https://github.com/AERO-TRAIN/exercises_summer_school_hri_day#citation)
+Quadruped CBF is from my recent work on robot-centric safety for autonomous navigation in constrained and dynamic environments. [arXiv:2605.15782](https://arxiv.org/abs/2605.15782)
 
-- V. N. Sankaranarayanan, G. Damigos, A. S. Seisa, S. G. Satpute, T. Lindgren,
-  and G. Nikolakopoulos. “PACED-5G: Predictive Autonomous Control Using Edge
-  for Drones over 5G.” *2023 International Conference on Unmanned Aircraft
-  Systems (ICUAS)*, IEEE, pp. 1155–1161.
-- A. S. Seisa, V. N. Sankaranarayanan, G. Damigos, S. G. Satpute, and
-  G. Nikolakopoulos. “Cloud-Assisted Remote Control for Aerial Robots: From
-  Theory to Proof-of-Concept Implementation.” *2025 IEEE 25th International
-  Symposium on Cluster, Cloud and Internet Computing Workshops (CCGridW)*,
-  pp. 171–176.
+```bibtex
+@misc{sankaranarayanan2026reactive,
+  author        = {Sankaranarayanan, Viswa Narayanan and Viswanathan, Vignesh K. and Saradagi, Akshit and Satpute, Sumeet and Nikolakopoulos, George},
+  title         = {Reactive Robot-Centric Safety for Autonomous Navigation in Constrained and Dynamic Environments},
+  year          = {2026},
+  archivePrefix = {arXiv},
+  eprint        = {2605.15782},
+  url           = {https://arxiv.org/abs/2605.15782}
+}
+```
+The CBF-based controllers are from the original tutorial and AERO-TRAIN summer school: [Original tutorial citations](https://github.com/AERO-TRAIN/exercises_summer_school_hri_day#citation)
+```bibtex
+@inproceedings{sankaranarayanan2023paced,
+  author    = {Sankaranarayanan, V. N. and Damigos, G. and Seisa, A. S. and Satpute, S. G. and Lindgren, T. and Nikolakopoulos, G.},
+  title     = {{PACED-5G}: Predictive Autonomous Control Using Edge for Drones over {5G}},
+  booktitle = {2023 International Conference on Unmanned Aircraft Systems (ICUAS)},
+  year      = {2023},
+  pages     = {1155--1161},
+  organization = {IEEE}
+}
+
+@inproceedings{seisa2025cloud,
+  author    = {Seisa, Achilleas Santi and Sankaranarayanan, Viswa Narayanan and Damigos, Gerasimos and Satpute, Sumeet Gajanan and Nikolakopoulos, George},
+  title     = {Cloud-Assisted Remote Control for Aerial Robots: From Theory to Proof-of-Concept Implementation},
+  booktitle = {2025 IEEE 25th International Symposium on Cluster, Cloud and Internet Computing Workshops (CCGridW)},
+  year      = {2025},
+  pages     = {171--176},
+  organization = {IEEE}
+}
+```
