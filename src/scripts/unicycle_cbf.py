@@ -31,12 +31,17 @@ def wrap_angle(angle):
     return math.atan2(math.sin(angle), math.cos(angle))
 
 
-def pose_xy_yaw(pose):
+def pose_xy_yaw(pose, *, default_yaw=None):
     position, orientation = pose.position, pose.orientation
     quaternion = np.array([orientation.x, orientation.y, orientation.z, orientation.w])
-    if not np.isfinite(quaternion).all() or np.linalg.norm(quaternion) < 1e-8:
+    norm = np.linalg.norm(quaternion)
+    if default_yaw is not None and not math.isclose(norm, 1.0, abs_tol=1e-3):
+        yaw = default_yaw
+    elif not math.isfinite(norm) or norm < 1e-8:
         raise ValueError("Invalid pose orientation")
-    result = np.array([position.x, position.y, tf.transformations.euler_from_quaternion(quaternion)[2]])
+    else:
+        yaw = tf.transformations.euler_from_quaternion(quaternion)[2]
+    result = np.array([position.x, position.y, yaw])
     if not np.isfinite(result).all():
         raise ValueError("Invalid pose position")
     return result
@@ -248,7 +253,7 @@ class UnicycleCbf:
 
     def on_goal(self, message):
         try:
-            goal = pose_xy_yaw(message.pose)
+            goal = pose_xy_yaw(message.pose, default_yaw=0.0)
         except ValueError as error:
             rospy.logwarn_throttle(2.0, str(error))
             return
