@@ -174,7 +174,7 @@ Quadruped CBF is from my recent work on robot-centric safety for autonomous navi
   url           = {https://arxiv.org/abs/2605.15782}
 }
 ```
-The CBF-based controllers are from the original tutorial and AERO-TRAIN summer school: [Original tutorial citations](https://github.com/AERO-TRAIN/exercises_summer_school_hri_day#citation)
+The CBF-based controllers for UAVs are from the original tutorial and AERO-TRAIN summer school: [Original tutorial citations](https://github.com/AERO-TRAIN/exercises_summer_school_hri_day#citation)
 ```bibtex
 @inproceedings{sankaranarayanan2023paced,
   author    = {Sankaranarayanan, V. N. and Damigos, G. and Seisa, A. S. and Satpute, S. G. and Lindgren, T. and Nikolakopoulos, G.},
