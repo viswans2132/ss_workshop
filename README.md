@@ -29,6 +29,12 @@ controllers share these profiles. Both support circular, elliptical
 (`power2`), and superelliptical (`power4`) footprints, with per-point and
 composite barrier modes.
 
+For the LiDAR-based composite CBF formulation used by `quadruped_cbf`, cite
+V. N. Sankaranarayanan, V. K. Viswanathan, A. Saradagi, S. Satpute, and
+G. Nikolakopoulos. “Reactive Robot-Centric Safety for Autonomous Navigation
+in Constrained and Dynamic Environments.” arXiv preprint, 2026.
+[arXiv:2605.15782](https://arxiv.org/abs/2605.15782)
+
 ### Go1 simulation
 
 The ROS 1 launch file starts Gazebo through `unitree_gazebo` and opens the
@@ -156,3 +162,18 @@ for questions and ideas.
 This repository originated in work for the AERO-TRAIN summer school HRI day.
 The workshop covered camera theory, target detection, and an introductory
 ROS tutorial.
+
+## Citations
+
+The original AERO-TRAIN tutorial cites the following publications.
+[Original tutorial citations](https://github.com/AERO-TRAIN/exercises_summer_school_hri_day#citation)
+
+- V. N. Sankaranarayanan, G. Damigos, A. S. Seisa, S. G. Satpute, T. Lindgren,
+  and G. Nikolakopoulos. “PACED-5G: Predictive Autonomous Control Using Edge
+  for Drones over 5G.” *2023 International Conference on Unmanned Aircraft
+  Systems (ICUAS)*, IEEE, pp. 1155–1161.
+- A. S. Seisa, V. N. Sankaranarayanan, G. Damigos, S. G. Satpute, and
+  G. Nikolakopoulos. “Cloud-Assisted Remote Control for Aerial Robots: From
+  Theory to Proof-of-Concept Implementation.” *2025 IEEE 25th International
+  Symposium on Cluster, Cloud and Internet Computing Workshops (CCGridW)*,
+  pp. 171–176.
