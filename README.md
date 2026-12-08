@@ -134,6 +134,25 @@ to resume. The node commands zero when it lacks a fresh cloud or odometry,
 TF fails, or the QP cannot produce a feasible command. Visualize the
 inflated footprint on `/unicycle_cbf_footprint`.
 
+### TurtleBot3 Burger simulation
+
+With the Burger simulation running and its teleop idle, select the
+`sensor_msgs/LaserScan` input and use the simulation's odometry:
+
+```bash
+roslaunch ss_workshop unicycle_cbf.launch obstacle_type:=scan obstacle_topic:=/scan odometry:=/odom body_frame:=base_footprint
+```
+
+Set `body_frame` to the odometry message's `child_frame_id` if it differs.
+Check that TF connects that frame to the scan's `header.frame_id`, typically
+`base_scan`. If it is missing, run the robot state publisher with the Burger
+URDF from the simulation. Check the transform with
+`rosrun tf tf_echo base_footprint base_scan`.
+Set the node's private `semi_axes` and `self_filter_half_extents` for the
+Burger before sending a goal. The defaults are sized for the Husky.
+Laser scans use the same planar range and self filters as point clouds.
+The height crop applies to point clouds only.
+
 Reverse is disabled by default. Before hardware use, tune the private
 `semi_axes`, `self_filter_half_extents`, and `height_crop` parameters for the
 actual footprint and sensor. Use speed and clearance margins appropriate

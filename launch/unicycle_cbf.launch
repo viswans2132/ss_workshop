@@ -1,12 +1,15 @@
 <launch>
   <arg name="points" default="points"/>
+  <arg name="obstacle_type" default="pointcloud2"/>
+  <arg name="obstacle_topic" default="$(eval 'scan' if arg('obstacle_type') == 'scan' else arg('points'))"/>
   <arg name="odometry" default="odometry/filtered"/>
   <arg name="velocity" default="cmd_vel"/>
   <arg name="body_frame" default="base_link"/>
   <arg name="viz" default="true"/>
 
   <node pkg="ss_workshop" type="unicycle_cbf.py" name="unicycle_cbf" output="screen">
-    <remap from="points" to="$(arg points)"/>
+    <param name="obstacle_type" value="$(arg obstacle_type)" type="str"/>
+    <param name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
     <remap from="odometry" to="$(arg odometry)"/>
     <remap from="cmd_vel" to="$(arg velocity)"/>
     <param name="body_frame" value="$(arg body_frame)"/>

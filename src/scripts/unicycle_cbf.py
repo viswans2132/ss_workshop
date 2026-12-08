@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROS 1 point-cloud CBF pose controller for unicycle-model robots."""
+"""ROS 1 LiDAR CBF pose controller for unicycle-model robots."""
 
 import math
 from threading import Lock
@@ -11,7 +11,7 @@ import tf
 from cvxopt import matrix, solvers
 from geometry_msgs.msg import Point, PoseStamped, Twist
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import String
 from visualization_msgs.msg import Marker
 
@@ -85,6 +85,13 @@ def filter_command(nominal, points, semi_axes, gain, lower, upper):
 
 class UnicycleCbf:
     def __init__(self):
+        obstacle_type = rospy.get_param("~obstacle_type", "pointcloud2")
+        obstacle_sources = {"pointcloud2": (PointCloud2, "points"), "scan": (LaserScan, "scan")}
+        if obstacle_type not in obstacle_sources:
+            raise ValueError("obstacle_type must be 'pointcloud2' or 'scan'")
+        obstacle_class, default_topic = obstacle_sources[obstacle_type]
+        obstacle_topic = rospy.get_param("~obstacle_topic", default_topic)
+
         self.body_frame = rospy.get_param("~body_frame", "base_link")
         self.axes = np.asarray(rospy.get_param("~semi_axes", [0.85, 0.57]), dtype=float)
         self.self_filter = np.asarray(rospy.get_param("~self_filter_half_extents", [0.52, 0.36]), dtype=float)
@@ -111,7 +118,7 @@ class UnicycleCbf:
         self.lower = np.array([-reverse, -self.upper[1]])
 
         self.lock = Lock()
-        self.goal = self.odometry = self.cloud = None
+        self.goal = self.odometry = self.obstacles = None
         self.stopped = False
         self.status = self.stall_count = 0
         self.tf = tf.TransformListener()
@@ -122,7 +129,7 @@ class UnicycleCbf:
         )
         self.subscribers = [
             rospy.Subscriber("odometry", Odometry, self.on_odometry, queue_size=1),
-            rospy.Subscriber("points", PointCloud2, self.on_cloud, queue_size=1),
+            rospy.Subscriber(obstacle_topic, obstacle_class, self.on_obstacles, queue_size=1),
             rospy.Subscriber("command/pose", PoseStamped, self.on_goal, queue_size=1),
             rospy.Subscriber("stop", String, self.on_stop, queue_size=1),
         ]
@@ -147,9 +154,9 @@ class UnicycleCbf:
         with self.lock:
             self.odometry = odometry
 
-    def on_cloud(self, message):
+    def on_obstacles(self, message):
         with self.lock:
-            self.cloud = message
+            self.obstacles = message
 
     def on_goal(self, message):
         try:
@@ -180,18 +187,34 @@ class UnicycleCbf:
     def fresh(self, stamp, now):
         return stamp != rospy.Time(0) and 0 <= (now - stamp).to_sec() <= self.timeout
 
-    def obstacle_points(self, cloud, fixed_frame, now):
-        xyz = np.asarray(
-            list(pc2.read_points(cloud, field_names=("x", "y", "z"), skip_nans=True)),
-            dtype=float,
-        ).reshape(-1, 3)
-        xyz = xyz[np.isfinite(xyz).all(axis=1)]
-        if not len(xyz):
-            raise ValueError("Point cloud has no finite XYZ samples")
+    def obstacle_points(self, message, fixed_frame, now):
+        is_scan = isinstance(message, LaserScan)
+        if is_scan:
+            if (not all(math.isfinite(value) for value in (message.angle_min, message.angle_increment,
+                                                            message.range_min, message.range_max))
+                    or message.angle_increment == 0 or not 0 <= message.range_min < message.range_max):
+                raise ValueError("Invalid LaserScan angles or range limits")
+            ranges = np.asarray(message.ranges, dtype=float)
+            valid = np.isfinite(ranges) & (ranges >= message.range_min) & (ranges <= message.range_max)
+            # Positive infinity conventionally reports an unobstructed ray.
+            if not (valid | np.isposinf(ranges)).any():
+                raise ValueError("LaserScan has no valid returns or clear rays")
+            angles = message.angle_min + np.flatnonzero(valid) * message.angle_increment
+            distances = ranges[valid]
+            xyz = np.column_stack((distances * np.cos(angles), distances * np.sin(angles),
+                                   np.zeros_like(distances)))
+        else:
+            xyz = np.asarray(
+                list(pc2.read_points(message, field_names=("x", "y", "z"), skip_nans=True)),
+                dtype=float,
+            ).reshape(-1, 3)
+            xyz = xyz[np.isfinite(xyz).all(axis=1)]
+            if not len(xyz):
+                raise ValueError("Point cloud has no finite XYZ samples")
 
         # Use odometry as the fixed frame to compensate for motion since capture.
         translation, quaternion = self.tf.lookupTransformFull(
-            self.body_frame, now, cloud.header.frame_id, cloud.header.stamp, fixed_frame,
+            self.body_frame, now, message.header.frame_id, message.header.stamp, fixed_frame,
         )
         rotation = tf.transformations.quaternion_matrix(quaternion)[:3, :3]
         points = xyz @ rotation.T + translation
@@ -199,25 +222,26 @@ class UnicycleCbf:
         keep = (
             (np.abs(xy) > self.self_filter).any(axis=1)
             & (np.sum(xy ** 2, axis=1) <= self.range ** 2)
-            & (z >= self.height[0]) & (z <= self.height[1])
         )
+        if not is_scan:
+            keep &= (z >= self.height[0]) & (z <= self.height[1])
         return xy[keep]
 
     def step(self):
         with self.lock:
-            odometry, goal, cloud, stopped = self.odometry, self.goal, self.cloud, self.stopped
+            odometry, goal, obstacles, stopped = self.odometry, self.goal, self.obstacles, self.stopped
 
         command = None
         reached = False
         now = rospy.Time.now()
-        if (not stopped and goal is not None and odometry is not None and cloud is not None
-                and self.fresh(odometry[0].stamp, now) and self.fresh(cloud.header.stamp, now)):
+        if (not stopped and goal is not None and odometry is not None and obstacles is not None
+                and self.fresh(odometry[0].stamp, now) and self.fresh(obstacles.header.stamp, now)):
             header, pose = odometry
             try:
                 if goal[0] and goal[0] != header.frame_id:
                     raise ValueError(f"Goal frame must match odometry frame {header.frame_id!r}")
                 # Use the latest odometry stamp so the target transform already exists.
-                points = self.obstacle_points(cloud, header.frame_id, header.stamp)
+                points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
                 nominal, reached = nominal_command(
                     pose, goal[1], self.position_tolerance, self.yaw_tolerance,
                     self.position_gain, self.yaw_gain,
