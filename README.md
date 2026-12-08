@@ -105,8 +105,8 @@ roslaunch ss_workshop quadruped_cbf.launch robot:=spot shape:=power4 mode:=per_p
 
 The [unicycle controller](src/scripts/unicycle_cbf.py) tracks a pose using a
 nonholonomic unicycle model. CVXOPT filters forward speed and yaw rate
-against one constraint per observed obstacle point. Its body-fixed
-`power4` footprint accounts for clearance as the rover turns.
+against a body-fixed footprint. The defaults are `shape:=power4` and
+`mode:=per_point`.
 
 For the standard Husky Noetic simulation, enable the 3D LiDAR. Leave
 joystick and RViz teleop idle while testing pose tracking.
@@ -158,9 +158,24 @@ The [JSON profiles](config/unicycle_cbf.json) supply the initial topics,
 body frame, footprint, and self-filter settings. The default profile is
 `husky`. Launch arguments such as `obstacle_type`, `obstacle_topic`,
 `odometry`, `body_frame`, and `semi_axes` override profile values.
-RViz opens with the CBF footprint and a goal tool that publishes to
-`/command/pose`. Enable **Laser scan** for the Burger or **Point cloud**
-for the Husky. Use `rviz:=false` to skip the viewer.
+Choose `shape:=circular`, `shape:=power2` (ellipse), or `shape:=power4`
+(superellipse). `mode:=per_point` applies a constraint per obstacle point.
+`mode:=composite` combines the point barriers into one smooth-minimum
+constraint. For example:
+
+```bash
+roslaunch ss_workshop unicycle_cbf.launch profile:=burger mode:=per_point shape:=power2
+```
+
+RViz opens with the CBF footprint, the downsampled obstacle points on
+`/unicycle_cbf/downsampled_points`, and a goal tool that publishes to
+`/command/pose`. The point display uses one filtered obstacle point per
+5 cm planar cell by default, while the solver uses all filtered points.
+Point colors use reversed Magma based on distance from the robot. The blue
+nominal and magenta filtered arrows show one second of projected translation
+under each command.
+Enable **Laser scan** or **Point cloud** to see the raw input.
+Use `rviz:=false` to skip the viewer.
 Laser scans use the same planar range and self filters as point clouds.
 The height crop applies to point clouds only.
 

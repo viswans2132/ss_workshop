@@ -16,6 +16,14 @@ Visualization Manager:
       Name: CBF footprint
       Enabled: true
       Marker Topic: /unicycle_cbf_footprint
+    - Class: rviz/PointCloud2
+      Name: Downsampled obstacle points
+      Enabled: true
+      Topic: /unicycle_cbf/downsampled_points
+      Style: Points
+      Size (Pixels): 4
+      Decay Time: 0.3
+      Color Transformer: RGB8
     - Class: rviz/LaserScan
       Name: Laser scan
       Enabled: false

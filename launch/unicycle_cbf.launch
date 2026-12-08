@@ -1,6 +1,8 @@
 <launch>
   <arg name="config" default="$(find ss_workshop)/config/unicycle_cbf.json"/>
   <arg name="profile" default="husky"/>
+  <arg name="shape" default="power4"/>
+  <arg name="mode" default="per_point"/>
   <arg name="points" default="points"/>
   <arg name="obstacle_type" default=""/>
   <arg name="obstacle_topic" default=""/>
@@ -15,6 +17,8 @@
   <node pkg="ss_workshop" type="unicycle_cbf.py" name="unicycle_cbf" output="screen">
     <param name="config" value="$(arg config)" type="str"/>
     <param name="profile" value="$(arg profile)" type="str"/>
+    <param name="shape" value="$(arg shape)" type="str"/>
+    <param name="mode" value="$(arg mode)" type="str"/>
     <param if="$(eval arg('obstacle_type') != '')" name="obstacle_type" value="$(arg obstacle_type)" type="str"/>
     <param if="$(eval arg('obstacle_topic') != '')" name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
     <param if="$(eval arg('odometry') != '')" name="odometry_topic" value="$(arg odometry)" type="str"/>

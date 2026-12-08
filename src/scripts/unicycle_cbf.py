@@ -14,11 +14,17 @@ import tf
 from cvxopt import matrix, solvers
 from geometry_msgs.msg import Point, PoseStamped, Twist
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import LaserScan, PointCloud2
-from std_msgs.msg import String
+from sensor_msgs.msg import LaserScan, PointCloud2, PointField
+from std_msgs.msg import Header, String
 from visualization_msgs.msg import Marker
 
 from ss_workshop.srv import ControlStatus, ControlStatusResponse
+
+
+DOWNSAMPLED_CLOUD_FIELDS = [
+    PointField(name=name, offset=4 * index, datatype=PointField.FLOAT32, count=1)
+    for index, name in enumerate(("x", "y", "z", "distance"))
+] + [PointField(name="rgb", offset=16, datatype=PointField.UINT32, count=1)]
 
 
 def wrap_angle(angle):
@@ -49,18 +55,28 @@ def nominal_command(pose, goal, position_tolerance, yaw_tolerance, position_gain
     return np.array([forward, yaw_gain * bearing_error]), False
 
 
-def barrier_constraints(points, semi_axes, gain):
+def barrier_constraints(points, semi_axes, gain, exponent=4, mode="per_point", sharpness=8.0):
     """Return A, b for A @ [forward speed, yaw rate] >= b."""
     scaled = points / semi_axes
-    barrier = np.sum(scaled ** 4, axis=1) - 1
-    dx, dy = (4 * scaled ** 3 / semi_axes).T
+    barrier = np.sum(scaled ** exponent, axis=1) - 1
+    dx, dy = (exponent * scaled ** (exponent - 1) / semi_axes).T
     x, y = points.T
     # A stationary world point obeys Xdot = -v + wY and Ydot = -wX.
-    return np.column_stack((-dx, y * dx - x * dy)), -gain * barrier
+    rows = np.column_stack((-dx, y * dx - x * dy))
+    if mode == "per_point" or not len(points):
+        return rows, -gain * barrier
+
+    # The unnormalized soft minimum is a lower bound on every point barrier.
+    minimum = np.min(barrier)
+    weights = np.exp(-sharpness * (barrier - minimum))
+    total = weights.sum()
+    composite = minimum - np.log(total) / sharpness
+    return ((weights / total) @ rows)[None, :], np.array([-gain * composite])
 
 
-def filter_command(nominal, points, semi_axes, gain, lower, upper):
-    rows, bounds = barrier_constraints(points, semi_axes, gain)
+def filter_command(nominal, points, semi_axes, gain, lower, upper, *, exponent=4,
+                   mode="per_point", sharpness=8.0):
+    rows, bounds = barrier_constraints(points, semi_axes, gain, exponent, mode, sharpness)
     if not all(np.isfinite(values).all() for values in (nominal, rows, bounds)):
         return None
     limited = np.clip(nominal, lower, upper)
@@ -105,7 +121,19 @@ class UnicycleCbf:
 
         odometry_topic = self.param("odometry_topic") if profile_name else "odometry"
         self.body_frame = self.param("body_frame")
-        self.axes = np.asarray(self.param("semi_axes"), dtype=float)
+        shape = self.param("shape", "power4")
+        exponents = {"circular": 2, "power2": 2, "power4": 4}
+        if shape not in exponents:
+            raise ValueError("shape must be 'circular', 'power2', or 'power4'")
+        self.exponent = exponents[shape]
+        self.mode = self.param("mode", "per_point")
+        if self.mode not in ("per_point", "composite"):
+            raise ValueError("mode must be 'per_point' or 'composite'")
+        self.composite_sharpness = self.positive_param("composite_sharpness", 8.0)
+        if shape == "circular":
+            self.axes = np.full(2, self.positive_param("circular_radius", 0.94))
+        else:
+            self.axes = np.asarray(self.param("semi_axes"), dtype=float)
         self.self_filter = np.asarray(self.param("self_filter_half_extents"), dtype=float)
         if any(values.shape != (2,) or not np.all(np.isfinite(values) & (values > 0))
                for values in (self.axes, self.self_filter)):
@@ -135,10 +163,16 @@ class UnicycleCbf:
         self.status = self.stall_count = 0
         self.tf = tf.TransformListener()
         self.velocity_pub = rospy.Publisher("cmd_vel", Twist, queue_size=1)
-        self.marker_pub = (
-            rospy.Publisher("unicycle_cbf_footprint", Marker, queue_size=1)
-            if rospy.get_param("~viz", True) else None
-        )
+        self.marker_pub = self.downsampled_pub = None
+        if rospy.get_param("~viz", True):
+            from matplotlib.cm import magma_r
+
+            self.distance_colormap = magma_r
+            self.marker_pub = rospy.Publisher("unicycle_cbf_footprint", Marker, queue_size=1)
+            self.downsampled_pub = rospy.Publisher(
+                "unicycle_cbf/downsampled_points", PointCloud2, queue_size=1,
+            )
+            self.viz_voxel_size = self.positive_param("viz_voxel_size", 0.05)
         self.subscribers = [
             rospy.Subscriber(odometry_topic, Odometry, self.on_odometry, queue_size=1),
             rospy.Subscriber(obstacle_topic, obstacle_class, self.on_obstacles, queue_size=1),
@@ -246,34 +280,43 @@ class UnicycleCbf:
         with self.lock:
             odometry, goal, obstacles, stopped = self.odometry, self.goal, self.obstacles, self.stopped
 
-        command = None
+        nominal = command = None
         reached = False
         now = rospy.Time.now()
-        if (not stopped and goal is not None and odometry is not None and obstacles is not None
+        tracking = not stopped and goal is not None
+        if ((tracking or self.downsampled_pub is not None)
+                and odometry is not None and obstacles is not None
                 and self.fresh(odometry[0].stamp, now) and self.fresh(obstacles.header.stamp, now)):
             header, pose = odometry
+            points = None
             try:
-                if goal[0] and goal[0] != header.frame_id:
-                    raise ValueError(f"Goal frame must match odometry frame {header.frame_id!r}")
                 # Use the latest odometry stamp so the target transform already exists.
                 points = self.obstacle_points(obstacles, header.frame_id, header.stamp)
+            except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
+                rospy.logwarn_throttle(2.0, f"Unicycle CBF input unavailable: {error}")
+            if points is not None and self.downsampled_pub is not None:
+                self.publish_downsampled_points(points, header.stamp)
+            if tracking and goal[0] and goal[0] != header.frame_id:
+                rospy.logwarn_throttle(2.0, f"Goal frame must match odometry frame {header.frame_id!r}")
+            elif tracking and points is not None:
                 nominal, reached = nominal_command(
                     pose, goal[1], self.position_tolerance, self.yaw_tolerance,
                     self.position_gain, self.yaw_gain,
                 )
-                command = filter_command(nominal, points, self.axes, self.gain, self.lower, self.upper)
+                command = filter_command(
+                    nominal, points, self.axes, self.gain, self.lower, self.upper,
+                    exponent=self.exponent, mode=self.mode, sharpness=self.composite_sharpness,
+                )
                 if command is None:
-                    inside = np.count_nonzero(np.sum((points / self.axes) ** 4, axis=1) < 1)
+                    inside = np.count_nonzero(np.sum((points / self.axes) ** self.exponent, axis=1) < 1)
                     rospy.logwarn_throttle(
                         2.0, f"Unicycle CBF could not produce a feasible command "
                         f"({inside} of {len(points)} obstacle points inside the safety footprint)",
                     )
-            except (tf.Exception, ValueError, AssertionError, IndexError, TypeError) as error:
-                rospy.logwarn_throttle(2.0, f"Unicycle CBF input unavailable: {error}")
 
         with self.lock:
             if self.stopped or stopped or goal is not self.goal:
-                command = None
+                nominal = command = None
             twist = Twist()
             if command is None:
                 self.stall_count = 0
@@ -291,6 +334,48 @@ class UnicycleCbf:
             self.velocity_pub.publish(twist)
         if self.marker_pub is not None:
             self.publish_footprint(now)
+            self.publish_control_arrows(now, nominal, command)
+
+    def publish_downsampled_points(self, points, stamp):
+        cells = np.floor(points / self.viz_voxel_size)
+        _, indices = np.unique(cells, axis=0, return_index=True)
+        xy = points[indices]
+        distance = np.linalg.norm(xy, axis=1)
+        colors = self.distance_colormap(distance / self.range, bytes=True)
+        red, green, blue = colors[:, :3].astype(np.uint32).T
+        rgb = (red << 16) | (green << 8) | blue
+        samples = [(x, y, 0.0, radius, int(color))
+                   for (x, y), radius, color in zip(xy, distance, rgb)]
+        header = Header(stamp=stamp, frame_id=self.body_frame)
+        self.downsampled_pub.publish(pc2.create_cloud(header, DOWNSAMPLED_CLOUD_FIELDS, samples))
+
+    def publish_control_arrows(self, stamp, nominal, command):
+        for namespace, control, color, height in (
+            ("cbf_nominal_velocity", nominal, (0.2, 0.6, 1.0), 0.06),
+            ("cbf_command_velocity", command, (0.85, 0.0, 0.70), 0.11),
+        ):
+            arrow = Marker()
+            arrow.header = Header(stamp=stamp, frame_id=self.body_frame)
+            arrow.ns = namespace
+            arrow.type = Marker.ARROW
+            arrow.pose.orientation.w = 1.0
+            arrow.frame_locked = True
+            arrow.lifetime = rospy.Duration(3.0 / self.rate)
+            arrow.color.r, arrow.color.g, arrow.color.b = color
+            arrow.color.a = 1.0
+            if control is None or abs(control[0]) < 1e-6:
+                arrow.action = Marker.DELETE
+            else:
+                # Endpoint after one second at constant forward speed and yaw rate.
+                forward, yaw_rate = control
+                half_turn = yaw_rate / 2.0
+                travel = forward * np.sinc(half_turn / math.pi)
+                arrow.scale.x, arrow.scale.y, arrow.scale.z = 0.02, 0.04, 0.07
+                arrow.points = [
+                    Point(0.0, 0.0, height),
+                    Point(travel * math.cos(half_turn), travel * math.sin(half_turn), height),
+                ]
+            self.marker_pub.publish(arrow)
 
     def publish_footprint(self, stamp):
         marker = Marker()
@@ -304,7 +389,7 @@ class UnicycleCbf:
         marker.color.g = marker.color.a = 1.0
         angles = np.linspace(0, 2 * math.pi, 101)
         unit = np.column_stack((np.cos(angles), np.sin(angles)))
-        outline = np.sign(unit) * np.sqrt(np.abs(unit)) * self.axes
+        outline = np.sign(unit) * np.abs(unit) ** (2.0 / self.exponent) * self.axes
         marker.points = [Point(float(x), float(y), 0.0) for x, y in outline]
         self.marker_pub.publish(marker)
 
