@@ -1,5 +1,20 @@
 # Work log
 
+## 2026-12-11
+
+- Added the ROS 1 `uav_cbf` workflow on `dev_resolve`. The 3D CVXOPT node
+  supports Pelican and custom dimensions, per-point and composite barriers,
+  timestamped LiDAR TF, and both pose commands and legacy UAV teleop setpoints.
+- Ground clearance defaults to 0.40 m when the floor is known. When ground
+  returns are insufficient, the controller retains obstacle and velocity
+  constraints and permits descent. Ground availability is logged once per
+  transition. A known floor height can also be supplied explicitly.
+- Synthetic checks covered ground and obstacle separation, descent with
+  unknown ground, recovery of the floor constraint, and log transitions.
+- **Pending UAV validation:** Run the LiDAR-equipped Pelican in Gazebo. Verify
+  hover, teleop, wall braking in both barrier modes, and descent as the floor
+  estimate is lost and regained. Hardware testing remains pending.
+
 ## 2026-12-08
 
 ### Completed

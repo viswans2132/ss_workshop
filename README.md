@@ -269,6 +269,50 @@ actual footprint and sensor. Use speed and clearance margins appropriate
 for skid and braking, and route the rover's motion commands through the
 filter so other publishers cannot bypass it.
 
+## UAV point-cloud CBF
+
+In a sourced ROS 1 workspace, start the Pelican simulator or driver so it
+provides odometry, Velodyne PointCloud2 data, and timestamped TF connecting
+the LiDAR, UAV body, and odometry frames. Then launch the controller:
+
+```bash
+roslaunch ss_workshop uav_cbf.launch robot:=pelican shape:=power4 mode:=composite
+rostopic pub -1 /pelican/command/pose geometry_msgs/PoseStamped \
+  '{header: {frame_id: "odom"}, pose: {position: {x: 1.0, z: 1.0}, orientation: {w: 1.0}}}'
+```
+
+Use the frame from the odometry header in the pose command. The controller
+also accepts the legacy UAV teleoperator's `nav_msgs/Odometry` setpoints on
+`/setpoint_position` and interprets their coordinates in the odometry frame.
+Use `setpoint_topic` to route those setpoints to a specific UAV or
+`setpoint_topic:=''` to disable the legacy subscriber. The controller
+publishes `TwistStamped` on `/pelican/vel_msg`. Choose `mode:=per_point` or
+`mode:=composite` with `shape:=circular` (sphere), `elliptical`, `power2`, or
+`power4`. For another UAV, set `robot:=custom` and provide full X, Y, Z
+dimensions in metres with `'dimensions:=[0.6, 0.4, 0.2]'`. Set `namespace`
+and topic overrides to match the driver.
+
+The controller filters a locally level ground band from the obstacle cloud
+and defaults to `min_ground_clearance:=0.40` m at the odometry origin.
+Inspect `/uav_cbf/ground_height` and `/uav_cbf/obstacle_points` to check the
+estimate and retained returns. When ground height is unavailable, the
+controller keeps all usable returns in the obstacle filter and allows
+descent subject to the obstacle constraints and velocity limits. The
+ground-clearance constraint resumes when a ground estimate is available.
+The node logs when ground availability changes. Ground height reports NaN
+while the estimate is unavailable. Stale inputs still produce a zero command.
+
+For a known flat floor, `fixed_ground_height` optionally supplies its
+elevation in the odometry frame.
+
+### UAV validation still open
+
+In the Pelican Gazebo scene, verify that the LiDAR and TF are available, then
+test pose and teleop goals in open space. Fly toward a visible wall in both
+barrier modes, then compare descent with ground returns present, missing,
+and restored. Check that the warning and recovery message each appear once
+per transition. Live flight validation remains pending.
+
 ## Multirotor experiments
 
 The [launch directory](launch/) contains RotorS and Gazebo scenarios, including

@@ -1,0 +1,30 @@
+<launch>
+  <arg name="robot" default="pelican"/>
+  <arg name="shape" default="power4"/>
+  <arg name="mode" default="per_point"/>
+  <arg name="namespace" default=""/>
+  <arg name="obstacle_topic" default=""/>
+  <arg name="odometry_topic" default=""/>
+  <arg name="velocity_topic" default=""/>
+  <arg name="setpoint_topic" default="/setpoint_position"/>
+  <arg name="viz" default="true"/>
+  <arg name="dimensions" default=""/>
+  <arg name="min_ground_clearance" default="0.40"/>
+  <arg name="fixed_ground_height" default=""/>
+
+  <node pkg="ss_workshop" type="uav_cbf.py" name="uav_cbf" output="screen">
+    <param name="robot" value="$(arg robot)" type="str"/>
+    <param name="shape" value="$(arg shape)" type="str"/>
+    <param name="mode" value="$(arg mode)" type="str"/>
+    <param if="$(eval arg('namespace') != '')" name="namespace" value="$(arg namespace)" type="str"/>
+    <param if="$(eval arg('obstacle_topic') != '')" name="obstacle_topic" value="$(arg obstacle_topic)" type="str"/>
+    <param if="$(eval arg('odometry_topic') != '')" name="odometry_topic" value="$(arg odometry_topic)" type="str"/>
+    <param if="$(eval arg('velocity_topic') != '')" name="velocity_topic" value="$(arg velocity_topic)" type="str"/>
+    <param name="setpoint_topic" value="$(arg setpoint_topic)" type="str"/>
+    <param name="viz" value="$(arg viz)" type="bool"/>
+    <param name="min_ground_clearance" value="$(arg min_ground_clearance)" type="double"/>
+    <param if="$(eval arg('fixed_ground_height') != '')" name="fixed_ground_height"
+           value="$(arg fixed_ground_height)" type="double"/>
+    <rosparam if="$(eval arg('dimensions') != '')" param="dimensions" subst_value="true">$(arg dimensions)</rosparam>
+  </node>
+</launch>

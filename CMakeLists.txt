@@ -90,6 +90,7 @@ catkin_install_python(PROGRAMS
   src/scripts/unicycle_cbf.py
   src/scripts/unicycle_cbf_local_minima.py
   src/scripts/unicycle_cbf_nid.py
+  src/scripts/uav_cbf.py
   src/scripts/quadruped_cbf_cvxopt.py
   src/scripts/laser_cbf_shafterx4.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
@@ -104,7 +105,7 @@ install(DIRECTORY rviz_config/
 )
 
 install(FILES launch/go1_sim.launch launch/quadruped_cbf.launch launch/unicycle_cbf.launch
-              launch/turtlebot3_sim.launch
+              launch/uav_cbf.launch launch/turtlebot3_sim.launch
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
 )
 
